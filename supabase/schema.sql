@@ -1,7 +1,4 @@
--- سنتر اياد ابو غالي: مخطط قاعدة البيانات
--- شغّل هذا الملف كاملاً مرة واحدة من Supabase > SQL Editor.
 
--- 1) إعدادات GraphQL: أسماء camelCase وحد أعلى أكبر للصفوف
 create extension if not exists pg_graphql;
 
 comment on schema public is e'@graphql({"inflect_names": true, "max_rows": 1000})';

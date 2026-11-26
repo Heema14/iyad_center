@@ -6,6 +6,7 @@ import { branchesWithStock, isSoldOut, isTracked, SEASONS } from "@/lib/types";
 import type { Branch, Product } from "@/lib/types";
 import Placeholder from "./Placeholder";
 import { WhatsAppIcon } from "./Icons";
+import FavoriteButton from "./FavoriteButton";
 
 const fmt = (n: number) => `${n.toLocaleString("en-US")} ₪`;
 
@@ -45,7 +46,7 @@ export default function ProductCard({
     whileInView={{ opacity: 1, y: 0 }}
     viewport={{ once: true, amount: "some" }}
     transition={{ duration: 0.35, delay: (i % 4) * 0.04, ease: "easeOut" }}
-    className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-white will-change-transform"
+    className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-white will-change-transform"
   >
     <Link
       href={`/product/${p.id}`}
@@ -65,7 +66,7 @@ export default function ProductCard({
         <Placeholder seed={p.id} label={p.name} />
       )}
       {branchNote && (
-        <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2.5 py-0.5 text-xs text-ink">
+        <span className="absolute bottom-2 left-2 rounded-full bg-white/90 px-2.5 py-0.5 text-xs text-ink">
           {branchNote}
         </span>
       )}
@@ -80,6 +81,10 @@ export default function ProductCard({
         )}
       </div>
     </Link>
+    {/* خارج الرابط: لا يجوز زر داخل رابط */}
+    <div className="absolute left-2 top-2 z-10">
+      <FavoriteButton id={p.id} name={p.name} onCard />
+    </div>
 
     <div className="flex flex-1 flex-col gap-1 p-3 md:p-4">
       <span className="text-xs text-muted">

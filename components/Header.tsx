@@ -5,11 +5,13 @@ import Image from "next/image";
 import {
   CloseIcon,
   FacebookIcon,
+  HeartIcon,
   InstagramIcon,
   MenuIcon,
   WhatsAppIcon,
 } from "./Icons";
 import type { Settings } from "@/lib/types";
+import { useFavorites } from "@/lib/favorites";
 
 const links = [
   { href: "/", label: "الرئيسية" },
@@ -35,6 +37,7 @@ export default function Header({
       ]
     : links;
   const [open, setOpen] = useState(false);
+  const { ids } = useFavorites();
   const social = [
     {
       href: `https://wa.me/${settings.whatsapp}`,
@@ -93,6 +96,18 @@ export default function Header({
         </nav>
 
         <div className="flex items-center gap-1">
+          <a
+            href="/favorites"
+            aria-label={ids.length > 0 ? `المفضلة (${ids.length})` : "المفضلة"}
+            className="relative grid h-9 w-9 place-items-center rounded-full text-forest transition hover:bg-forest hover:text-paper"
+          >
+            <HeartIcon filled={ids.length > 0} />
+            {ids.length > 0 && (
+              <span className="num absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-red-600 px-1 text-[10px] leading-none text-white">
+                {ids.length}
+              </span>
+            )}
+          </a>
           <div className="hidden items-center gap-1 md:flex">
             {social.map(({ href, label, Icon }) => (
               <a

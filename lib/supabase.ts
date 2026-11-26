@@ -5,7 +5,8 @@ export class NotConfiguredError extends Error {}
 
 const baseUrl = () => (process.env.SUPABASE_URL ?? "").replace(/\/+$/, "");
 
-export const isConfigured = () => Boolean(baseUrl() && process.env.SUPABASE_ANON_KEY);
+export const isConfigured = () =>
+  Boolean(baseUrl() && process.env.SUPABASE_ANON_KEY);
 
 function headers(key: string, extra: Record<string, string> = {}) {
   const h: Record<string, string> = { apikey: key, ...extra };
@@ -15,15 +16,18 @@ function headers(key: string, extra: Record<string, string> = {}) {
 }
 
 function keyFor(admin: boolean) {
-  const key = admin ? process.env.SUPABASE_SERVICE_ROLE_KEY : process.env.SUPABASE_ANON_KEY;
-  if (!baseUrl() || !key) throw new NotConfiguredError("Supabase is not configured");
+  const key = admin
+    ? process.env.SUPABASE_SERVICE_ROLE_KEY
+    : process.env.SUPABASE_ANON_KEY;
+  if (!baseUrl() || !key)
+    throw new NotConfiguredError("Supabase is not configured");
   return key;
 }
 
 export async function gql<T>(
   query: string,
   variables: Record<string, unknown> = {},
-  admin = false
+  admin = false,
 ): Promise<T> {
   const key = keyFor(admin);
   const res = await fetch(`${baseUrl()}/graphql/v1`, {
@@ -36,8 +40,12 @@ export async function gql<T>(
       : { next: { revalidate: 60, tags: ["public-db"] } }),
   });
   if (!res.ok) throw new Error(`GraphQL HTTP ${res.status}`);
-  const json = (await res.json()) as { data?: T; errors?: { message: string }[] };
-  if (json.errors?.length) throw new Error(json.errors.map((e) => e.message).join("; "));
+  const json = (await res.json()) as {
+    data?: T;
+    errors?: { message: string }[];
+  };
+  if (json.errors?.length)
+    throw new Error(json.errors.map((e) => e.message).join("; "));
   return json.data as T;
 }
 
@@ -61,7 +69,11 @@ export async function removeImages(urls: string[]) {
   }
 }
 
-export async function uploadImage(name: string, data: ArrayBuffer, contentType: string) {
+export async function uploadImage(
+  name: string,
+  data: ArrayBuffer,
+  contentType: string,
+) {
   const key = keyFor(true);
   const res = await fetch(`${baseUrl()}/storage/v1/object/products/${name}`, {
     method: "POST",

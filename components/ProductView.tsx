@@ -6,6 +6,8 @@ import ImageZoom from "./ImageZoom";
 import Reveal from "./Reveal";
 import { WhatsAppIcon } from "./Icons";
 import Link from "next/link";
+import FavoriteButton from "./FavoriteButton";
+import ShareButton from "./ShareButton";
 
 const fmt = (n: number) => `${n.toLocaleString("en-US")} ₪`;
 
@@ -17,16 +19,19 @@ export default function ProductView({
   seasonLabel,
   whatsapp,
   branches,
+  initialColor,
 }: {
   product: Product;
   categoryName: string;
   seasonLabel?: string;
   whatsapp: string;
   branches: Branch[];
+  initialColor?: number; // لون محدد مسبقاً (من رابط المشاركة)
 }) {
   // رقم اللون المختار في قائمة الألوان، أو null = لم يُختر لون (الصورة الرئيسية)
-  const [sel, setSel] = useState<number | null>(null);
+  const [sel, setSel] = useState<number | null>(initialColor ?? null);
   const [size, setSize] = useState<string | null>(null); // المقاس المختار
+  const [branchId, setBranchId] = useState<string | null>(null); // الفرع المختار للطلب
   const color = sel === null ? null : product.colors[sel];
   const src = color?.image || product.image; // لون بدون صورة يبقي الصورة الحالية
 
@@ -34,13 +39,16 @@ export default function ProductView({
   const hasSoldOut = product.sizes.some((s) => isSoldOut(product.stock, s));
   const hasLow = product.sizes.some((s) => isLow(product.stock, s));
   const allOut = product.sizes.length > 0 && product.sizes.every((s) => isSoldOut(product.stock, s));
-  const msg = encodeURIComponent(
-    `مرحباً، بدي أستفسر عن: ${product.name}${color ? ` - اللون: ${color.name}` : ""}${size ? ` - المقاس: ${size}` : ""} (${fmt(product.price)})`
-  );
-
   // الفروع التي فيها قطع (من الموديل كله، أو من المقاس المختار). فقط للموديل المتتبَّع
   const tracked = isTracked(product) && branches.length > 0;
   const where = tracked ? branchesWithStock(product, branches, size ?? undefined) : [];
+  // الموديل غير المتتبَّع: كل الفروع متاحة. المتتبَّع: فقط التي فيها قطع من المقاس المختار
+  const available = (id: string) => !tracked || where.some((b) => b.id === id);
+  const branch = branches.find((b) => b.id === branchId && available(b.id)) ?? null; // تغيير المقاس قد يُسقط الفرع المختار
+
+  const msg = encodeURIComponent(
+    `مرحباً، بدي أطلب: ${product.name}${color ? ` - اللون: ${color.name}` : ""}${size ? ` - المقاس: ${size}` : ""}${branch ? ` - الفرع: ${branch.name}` : ""} (${fmt(product.price)})`
+  );
 
   return (
     <div className="grid gap-8 lg:grid-cols-2 lg:gap-14">
@@ -50,7 +58,10 @@ export default function ProductView({
 
       <Reveal delay={0.15} className="min-w-0">
         <p className="text-sm text-muted">{categoryName}</p>
-        <h1 className="mt-1 text-3xl font-bold leading-snug md:text-4xl">{product.name}</h1>
+        <div className="mt-1 flex items-start justify-between gap-3">
+          <h1 className="text-3xl font-bold leading-snug md:text-4xl">{product.name}</h1>
+          <FavoriteButton id={product.id} name={product.name} />
+        </div>
 
         <div className="mt-3 flex flex-wrap gap-2">
           {seasonLabel && (
@@ -137,15 +148,46 @@ export default function ProductView({
           </div>
         )}
 
-        {tracked && (
-          <p className="mt-4 text-sm" aria-live="polite">
-            <span className="font-semibold">{size ? `المقاس ${size} متوفر في: ` : "متوفر في: "}</span>
-            {where.length > 0 ? (
-              <span className="text-forest">{where.map((b) => b.name).join("، ")}</span>
-            ) : (
-              <span className="text-muted">لا يتوفر حالياً في أي فرع</span>
+        {branches.length > 0 && (
+          <fieldset className="mt-6">
+            <legend className="text-sm font-semibold">الفرع</legend>
+            <div className="mt-2 grid gap-2">
+              {branches.map((b) => {
+                const ok = available(b.id);
+                const on = branch?.id === b.id;
+                return (
+                  <label
+                    key={b.id}
+                    className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-sm transition ${
+                      !ok
+                        ? "cursor-not-allowed border-line bg-paper text-muted"
+                        : on
+                          ? "cursor-pointer border-forest bg-forest-soft"
+                          : "cursor-pointer border-line bg-white hover:border-forest"
+                    }`}
+                  >
+                    <span className="flex items-center gap-3">
+                      <input
+                        type="radio"
+                        name="branch"
+                        value={b.id}
+                        disabled={!ok}
+                        checked={on}
+                        onChange={() => setBranchId(b.id)}
+                        className="h-4 w-4 accent-forest"
+                      />
+                      {b.name}
+                    </span>
+                    {!ok && <span className="text-xs">{size ? `المقاس ${size} غير متوفر` : "غير متوفر"}</span>}
+                  </label>
+                );
+              })}
+            </div>
+            {tracked && where.length === 0 && (
+              <p className="mt-2 text-xs text-muted" aria-live="polite">لا يتوفر حالياً في أي فرع.</p>
             )}
-          </p>
+            {!branch && where.length > 0 && <p className="mt-2 text-xs text-muted">اختيار الفرع اختياري، ويُضاف لرسالة الطلب.</p>}
+          </fieldset>
         )}
 
         <div className="mt-8 flex flex-wrap gap-3">
@@ -160,6 +202,14 @@ export default function ProductView({
               {allOut ? "اسأل عن موعد توفره" : "اطلب أو اسأل عبر واتساب"}
             </a>
           )}
+          <ShareButton
+            product={product}
+            src={src}
+            colorIndex={sel}
+            colorName={color?.name ?? null}
+            size={size}
+            branchName={branch?.name ?? null}
+          />
           <Link
             href="/#products"
             className="inline-flex items-center rounded-full border border-line bg-white px-6 py-3 text-sm transition hover:border-forest"

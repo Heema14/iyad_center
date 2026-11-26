@@ -6,7 +6,7 @@ import { gazaDate, isLive } from "@/lib/offers";
 import type { ActivityLog, Branch, Category, Offer, DB, Product, ProductColor, Settings, Slide, SlideTheme } from "@/lib/types";
 import BranchMap from "@/components/BranchMap";
 
-type Tab = "products" | "categories" | "slides" | "branches" | "offers" | "settings" | "log";
+type Tab = "products" | "categories" | "slides" | "branches" | "offers" | "settings" | "account" | "log";
 type Editing =
   | { kind: "products"; item: Product | null }
   | { kind: "categories"; item: Category | null }
@@ -178,6 +178,7 @@ export default function AdminPage() {
     { id: "branches", label: "الفروع", count: db.branches.length },
     { id: "offers", label: "العروض", count: db.offers.length },
     { id: "settings", label: "إعدادات المحل" },
+    { id: "account", label: "الحساب" },
     { id: "log", label: "السجل" },
   ];
 
@@ -413,6 +414,8 @@ export default function AdminPage() {
         )}
 
         {tab === "log" && <LogTab />}
+
+        {tab === "account" && <AccountForm onDone={() => notify("تم تغيير كلمة المرور")} />}
 
         {tab === "settings" && (
           <SettingsForm
@@ -1142,6 +1145,52 @@ function SettingsForm({ initial, onSaved }: { initial: Settings; onSaved: () => 
       <div className="md:col-span-2">
         <button type="submit" disabled={saving} className={btnPrimary}>
           {saving ? "جاري الحفظ..." : "حفظ الإعدادات"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// تغيير كلمة مرور الأدمن. الخادم يتحقق من الحالية ويحفظ الجديدة مشفّرة في قاعدة البيانات
+function AccountForm({ onDone }: { onDone: () => void }) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    if (next.length < 10) return setError("كلمة المرور الجديدة يجب ألا تقل عن 10 أحرف");
+    if (next !== again) return setError("تأكيد كلمة المرور غير مطابق");
+    setSaving(true);
+    const r = await api("POST", "/api/admin/password", { current, next });
+    setSaving(false);
+    if (!r.ok) return setError(r.error);
+    setCurrent("");
+    setNext("");
+    setAgain("");
+    onDone();
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-4 grid max-w-md gap-4 rounded-2xl border border-line bg-white p-5">
+      <h2 className="font-semibold">تغيير كلمة مرور الأدمن</h2>
+      <Field label="كلمة المرور الحالية">
+        <input id="pw-current" type="password" autoComplete="current-password" className={input} value={current} onChange={(e) => setCurrent(e.target.value)} />
+      </Field>
+      <Field label="كلمة المرور الجديدة (10 أحرف على الأقل)">
+        <input id="pw-new" type="password" autoComplete="new-password" className={input} value={next} onChange={(e) => setNext(e.target.value)} />
+      </Field>
+      <Field label="تأكيد كلمة المرور الجديدة">
+        <input id="pw-again" type="password" autoComplete="new-password" className={input} value={again} onChange={(e) => setAgain(e.target.value)} />
+      </Field>
+      <p className="text-xs text-muted">بعد التغيير تبقى جلستك الحالية، ويُسجَّل خروج أي جلسة أخرى مفتوحة.</p>
+      {error && <p className="text-sm text-red-700">{error}</p>}
+      <div>
+        <button type="submit" disabled={saving || !current || !next || !again} className={btnPrimary}>
+          {saving ? "جاري الحفظ..." : "تغيير كلمة المرور"}
         </button>
       </div>
     </form>

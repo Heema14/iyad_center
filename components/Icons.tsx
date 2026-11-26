@@ -84,3 +84,18 @@ export const CloseIcon = (p: P) => (
     <path d="M6 6l12 12M18 6 6 18" />
   </svg>
 );
+
+export const HeartIcon = ({ filled = false, ...p }: P & { filled?: boolean }) => (
+  <svg {...base({ ...p, fill: filled ? "currentColor" : "none" })}>
+    <path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8.2 3.2 5 6.4 5c2 0 3.3 1.1 4.2 2.4h.8C12.3 6.1 13.6 5 15.6 5c3.2 0 4.9 3.2 3.7 6.3-1.8 4.6-7.3 9.2-7.3 9.2Z" />
+  </svg>
+);
+
+export const ShareIcon = (p: P) => (
+  <svg {...base(p)}>
+    <circle cx="18" cy="5" r="2.6" />
+    <circle cx="6" cy="12" r="2.6" />
+    <circle cx="18" cy="19" r="2.6" />
+    <path d="m8.3 10.8 7.4-4.3M8.3 13.2l7.4 4.3" />
+  </svg>
+);

@@ -140,32 +140,19 @@ function forVisitor(db: DB, admin: boolean, now = Date.now()): DB {
 export async function getData(admin = false): Promise<DB> {
   if (!isConfigured()) return forVisitor(structuredClone(seed), admin); // عرض تجريبي بدون قاعدة بيانات
 
-  let categories: Category[];
-  let products: ProductNode[];
-  let colors: ColorNode[];
-  let inventory: InventoryNode[];
-  let slides: Slide[];
-  let branches: Branch[];
-  let offerRows: OfferNode[];
-  let offerLinks: { offerId: string; productId: string }[];
-  let settings: Settings;
-
-  try {
-    [categories, products, colors, inventory, slides, branches, offerRows, offerLinks, settings] = await Promise.all([
-      fetchAll<Category>("categories", admin),
-      fetchAll<ProductNode>("products", admin),
-      fetchAll<ColorNode>("colors", admin),
-      fetchAll<InventoryNode>("inventory", admin),
-      fetchAll<Slide>("slides", admin),
-      fetchAll<Branch>("branches", admin),
-      fetchAll<OfferNode>("offers", admin),
-      fetchAll<{ offerId: string; productId: string }>("offerProducts", admin),
-      fetchSettings(admin),
-    ]);
-  } catch (error) {
-    console.error("Supabase data unavailable; using seed data:", error);
-    return forVisitor(structuredClone(seed), admin);
-  }
+  // بدون try/catch عمداً: لو فشل Supabase يظهر الخطأ ولا نعرض موديلات تجريبية على أنها حقيقية.
+  // الصفحات المخزَّنة (revalidate) تبقى بآخر نسخة سليمة إذا فشل التحديث
+  const [categories, products, colors, inventory, slides, branches, offerRows, offerLinks, settings] = await Promise.all([
+    fetchAll<Category>("categories", admin),
+    fetchAll<ProductNode>("products", admin),
+    fetchAll<ColorNode>("colors", admin),
+    fetchAll<InventoryNode>("inventory", admin),
+    fetchAll<Slide>("slides", admin),
+    fetchAll<Branch>("branches", admin),
+    fetchAll<OfferNode>("offers", admin),
+    fetchAll<{ offerId: string; productId: string }>("offerProducts", admin),
+    fetchSettings(admin),
+  ]);
 
   const byProduct = new Map<string, ProductColor[]>();
   for (const { productId, ...c } of colors) byProduct.set(productId, [...(byProduct.get(productId) ?? []), c]);

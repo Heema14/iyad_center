@@ -3,8 +3,29 @@ import "./globals.css";
 import SmoothScroll from "@/components/SmoothScroll";
 import ScrollTop from "@/components/ScrollTop";
 
+// عنوان الموقع الكامل: ضروري ليصير رابط صورة المعاينة مطلقاً. ضع NEXT_PUBLIC_SITE_URL في Vercel
+function siteUrl(): URL {
+  const raw =
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
+  try {
+    return new URL(raw);
+  } catch {
+    return new URL("http://localhost:3000");
+  }
+}
+
 export const metadata: Metadata = {
+  metadataBase: siteUrl(),
   title: "سنتر اياد ابو غالي",
+  openGraph: {
+    type: "website",
+    siteName: "سنتر اياد ابو غالي",
+    locale: "ar_AR",
+    title: "سنتر اياد ابو غالي",
+    description: "عبايات وجلابيات وأطقم واسواريهات وبلايز نسائية، صيفي وشتوي.",
+    images: ["/logo.png"],
+  },
   icons: { icon: "/logo.png", shortcut: "/logo.png", apple: "/logo.png" },
   description:
     "عبايات وجلابيات وأطقم واسواريهات وبلايز نسائية، صيفي وشتوي. تصفّح الموديلات وتواصل معنا عبر واتساب.",

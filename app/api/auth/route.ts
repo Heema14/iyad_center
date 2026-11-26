@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { blockedFor, clearFails, clientKey, recordFail } from "@/lib/rateLimit";
-import { authConfigured, checkPassword, COOKIE_NAME, cookieMaxAge, isAdmin, makeToken } from "@/lib/auth";
+import { authConfigured, checkPassword, COOKIE_NAME, cookieOptions, isAdmin, makeToken } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +9,16 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  if (!authConfigured()) {
+  try {
+    return await login(req);
+  } catch (e) {
+    console.error(e);
+    return NextResponse.json({ error: "تعذّر الاتصال بقاعدة البيانات. حاول بعد قليل." }, { status: 500 });
+  }
+}
+
+async function login(req: Request) {
+  if (!(await authConfigured())) {
     return NextResponse.json(
       { error: "لم تُضبط كلمة مرور الأدمن على الخادم. عيّن ADMIN_PASSWORD وAUTH_SECRET (16 حرفاً على الأقل) بقيم غير الافتراضية." },
       { status: 503 }
@@ -26,19 +35,14 @@ export async function POST(req: Request) {
 
   const body = await req.json().catch(() => ({}));
   const pass = typeof body.password === "string" ? body.password : "";
-  if (!checkPassword(pass)) {
+  const version = await checkPassword(pass);
+  if (version === null) {
     recordFail(key);
     return NextResponse.json({ error: "كلمة المرور غير صحيحة" }, { status: 401 });
   }
   clearFails(key);
   const res = NextResponse.json({ admin: true });
-  res.cookies.set(COOKIE_NAME, makeToken(), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: cookieMaxAge,
-  });
+  res.cookies.set(COOKIE_NAME, makeToken(version), cookieOptions());
   return res;
 }
 

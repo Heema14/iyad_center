@@ -1,5 +1,9 @@
 node_modules
 .next
+.vercel/
+.agents/
+graphify-out/
+*.zip
 .env*
 !.env.example
 next-env.d.ts
