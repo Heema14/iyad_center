@@ -2,6 +2,8 @@
 -- شغّل هذا الملف كاملاً مرة واحدة من Supabase > SQL Editor.
 
 -- 1) إعدادات GraphQL: أسماء camelCase وحد أعلى أكبر للصفوف
+create extension if not exists pg_graphql;
+
 comment on schema public is e'@graphql({"inflect_names": true, "max_rows": 1000})';
 
 -- 2) الجداول (أسماء مفردة حتى تكون أسماء GraphQL متوقعة)
@@ -262,6 +264,20 @@ from (values
 join product p on p.name = v.product_name
 join branch  b on b.name = v.branch_name
 where not exists (select 1 from product_inventory);
+
+-- ============================================================
+-- حساب الأدمن: كلمة المرور مشفّرة (scrypt) تُحفظ هنا بعد تغييرها من لوحة الأدمن.
+-- سرّي تماماً: لا سياسة قراءة ولا صلاحية للزائر. يصل إليه الخادم فقط بمفتاح service_role
+-- ============================================================
+create table if not exists admin_credential (
+  id int primary key default 1 check (id = 1), -- صف واحد فقط
+  password_hash text not null,
+  session_version int not null default 1,       -- يرتفع عند تغيير كلمة المرور فتسقط الجلسات القديمة
+  updated_at timestamptz not null default now()
+);
+alter table admin_credential enable row level security;
+revoke all on admin_credential from anon, authenticated;
+grant all on admin_credential to service_role;
 
 -- عرض تجريبي على الموديلات الشتوية، ينتهي بعد 20 يوماً. احذفه أو عدّله من الأدمن
 insert into offer (title, description, discount, starts_at, ends_at)
