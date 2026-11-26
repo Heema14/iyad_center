@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+/* الهوية: حبر داكن + أخضر غابة + ذهبي، على ورق رمادي بارد */
+@theme {
+  --color-ink: #11181f;
+  --color-paper: #f5f6f4;
+  --color-forest: #14403b;
+  --color-forest-soft: #e3ebe8;
+  --color-gold: #c79a3b;
+  --color-line: #dde1de;
+  --color-muted: #5d6a66;
+  --font-display: "Alexandria", -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, sans-serif;
+  --font-sans: "IBM Plex Sans Arabic", -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, sans-serif;
+}
+
+html {
+  scroll-padding-top: 5rem;
+}
+
+/* قواعد Lenis الموصى بها */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
