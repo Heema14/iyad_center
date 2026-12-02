@@ -1,6 +1,8 @@
 // طبقة الاتصال بـ Supabase: GraphQL (pg_graphql) + Storage.
 // كل الاستدعاءات تتم من الخادم فقط، والمفاتيح لا تصل للمتصفح.
 
+import "server-only";
+
 export class NotConfiguredError extends Error {}
 
 const baseUrl = () => (process.env.SUPABASE_URL ?? "").replace(/\/+$/, "");
