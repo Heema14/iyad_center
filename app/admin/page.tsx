@@ -3,10 +3,34 @@
 import { useCallback, useEffect, useState } from "react";
 import { SEASONS } from "@/lib/types";
 import { gazaDate, isLive } from "@/lib/offers";
-import type { ActivityLog, Branch, Category, Offer, DB, Product, ProductColor, Settings, Slide, SlideTheme } from "@/lib/types";
+import { ADMIN_IDLE_TIMEOUT_MS } from "@/lib/session";
+import { fgOf, hexOf, PRESETS } from "@/lib/slideColor";
+import Spinner from "@/components/Spinner";
+import { useScrollLock } from "@/lib/useScrollLock";
+import type {
+  ActivityLog,
+  Branch,
+  Category,
+  Offer,
+  DB,
+  Product,
+  ProductColor,
+  Settings,
+  Slide,
+  SlideTheme,
+} from "@/lib/types";
 import BranchMap from "@/components/BranchMap";
+import { ThemeToggle } from "@/components/ThemeProvider";
 
-type Tab = "products" | "categories" | "slides" | "branches" | "offers" | "settings" | "account" | "log";
+type Tab =
+  | "products"
+  | "categories"
+  | "slides"
+  | "branches"
+  | "offers"
+  | "settings"
+  | "account"
+  | "log";
 type Editing =
   | { kind: "products"; item: Product | null }
   | { kind: "categories"; item: Category | null }
@@ -23,11 +47,35 @@ async function api<T = unknown>(method: string, url: string, body?: unknown) {
       body: body ? JSON.stringify(body) : undefined,
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false as const, error: (data.error as string) || "حدث خطأ" };
+    if (!res.ok)
+      return { ok: false as const, error: (data.error as string) || "حدث خطأ" };
     return { ok: true as const, data: data as T };
   } catch {
     return { ok: false as const, error: "تعذّر الاتصال بالخادم" };
   }
+}
+
+type CsvValue = string | number | boolean | null | undefined;
+
+function downloadCsv(filename: string, rows: CsvValue[][]) {
+  const csv = rows
+    .map((row) =>
+      row
+        .map((value) => {
+          let text = String(value ?? "");
+          if (/^[=+@\-\t\r]/.test(text)) text = `'${text}`;
+          return `"${text.replace(/"/g, '""')}"`;
+        })
+        .join(","),
+    )
+    .join("\r\n");
+  const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 // تصغير الصورة في المتصفح قبل رفعها (أسرع وأوفر في المساحة)
@@ -45,7 +93,7 @@ function resizeImage(file: File, maxSide = 1000): Promise<Blob> {
       c.toBlob(
         (b) => (b ? resolve(b) : reject(new Error("تعذّر معالجة الصورة"))),
         "image/jpeg",
-        0.82
+        0.82,
       );
     };
     img.onerror = () => {
@@ -56,15 +104,32 @@ function resizeImage(file: File, maxSide = 1000): Promise<Blob> {
   });
 }
 
-// تصغير الصورة ثم رفعها إلى Storage، ويرجع رابطها العام
-async function uploadPhoto(file: File): Promise<string> {
+// تصغير الصورة ثم رفعها إلى Storage، ويرجع رابطها العام.
+// نستعمل XMLHttpRequest بدل fetch لأن fetch لا يعطي نسبة تقدم الرفع
+async function uploadPhoto(
+  file: File,
+  onProgress?: (percent: number) => void,
+): Promise<string> {
   const blob = await resizeImage(file);
   const body = new FormData();
   body.append("file", blob, "image.jpg");
-  const res = await fetch("/api/admin/upload", { method: "POST", body });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "تعذّر رفع الصورة");
-  return data.url as string;
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/admin/upload");
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onerror = () => reject(new Error("تعذّر الاتصال بالخادم"));
+    xhr.onload = () => {
+      let data: { url?: string; error?: string } = {};
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {}
+      if (xhr.status >= 200 && xhr.status < 300 && data.url) resolve(data.url);
+      else reject(new Error(data.error || "تعذّر رفع الصورة"));
+    };
+    xhr.send(body);
+  });
 }
 
 const input =
@@ -74,7 +139,13 @@ const btnPrimary =
 const btnGhost =
   "rounded-xl border border-line bg-white px-4 py-2 text-sm transition hover:border-forest";
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <label className="block min-w-0">
       <span className="mb-1 block text-xs text-muted">{label}</span>
@@ -87,6 +158,8 @@ export default function AdminPage() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [db, setDb] = useState<DB | null>(null);
   const [tab, setTab] = useState<Tab>("products");
   const [editing, setEditing] = useState<Editing>(null);
@@ -112,13 +185,93 @@ export default function AdminPage() {
     load();
   }, [load]);
 
+  useEffect(() => {
+    if (!authed) return;
+
+    const refreshEvery = 60_000;
+    let lastActivity = Date.now();
+    let lastRefresh = Date.now();
+    let refreshing = false;
+    let expired = false;
+    let idleTimer = 0;
+
+    const expireSession = () => {
+      if (expired) return;
+      expired = true;
+      window.clearTimeout(idleTimer);
+      void fetch("/api/auth", { method: "DELETE" }).catch(() => {});
+      setAuthed(false);
+      setDb(null);
+    };
+
+    const scheduleExpiry = () => {
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(
+        expireSession,
+        Math.max(0, lastActivity + ADMIN_IDLE_TIMEOUT_MS - Date.now()),
+      );
+    };
+
+    const onActivity = () => {
+      lastActivity = Date.now();
+      scheduleExpiry();
+
+      if (refreshing || lastActivity - lastRefresh < refreshEvery) return;
+      refreshing = true;
+      void fetch("/api/auth", { method: "PATCH" })
+        .then((res) => {
+          if (res.status === 401) expireSession();
+          else if (res.ok) lastRefresh = Date.now();
+        })
+        .catch(() => {})
+        .finally(() => {
+          refreshing = false;
+        });
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastActivity >= ADMIN_IDLE_TIMEOUT_MS) expireSession();
+      else onActivity();
+    };
+
+    const activityEvents = [
+      "pointerdown",
+      "pointermove",
+      "keydown",
+      "wheel",
+      "touchstart",
+      "touchmove",
+      "scroll",
+    ] as const;
+    activityEvents.forEach((event) =>
+      window.addEventListener(event, onActivity, { passive: true }),
+    );
+    document.addEventListener("visibilitychange", onVisibility);
+    scheduleExpiry();
+
+    return () => {
+      window.clearTimeout(idleTimer);
+      activityEvents.forEach((event) =>
+        window.removeEventListener(event, onActivity),
+      );
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [authed]);
+
   async function login(e: React.FormEvent) {
     e.preventDefault();
+    if (loggingIn) return;
     setLoginError("");
+    setLoggingIn(true);
     const r = await api("POST", "/api/auth", { password });
-    if (!r.ok) return setLoginError(r.error);
+    if (!r.ok) {
+      setLoggingIn(false);
+      return setLoginError(r.error);
+    }
     setPassword("");
-    load();
+    await load(); // نُبقي حالة التحميل حتى تصل البيانات
+    setLoggingIn(false);
   }
 
   async function logout() {
@@ -127,8 +280,14 @@ export default function AdminPage() {
     setDb(null);
   }
 
-  async function remove(kind: "products" | "categories" | "slides" | "branches" | "offers", id: string) {
+  async function remove(
+    kind: "products" | "categories" | "slides" | "branches" | "offers",
+    id: string,
+  ) {
+    if (deletingId) return;
+    setDeletingId(id);
     const r = await api("DELETE", `/api/admin/${kind}/${id}`);
+    setDeletingId(null);
     setConfirmId(null);
     if (!r.ok) return notify(r.error);
     notify("تم الحذف");
@@ -136,14 +295,26 @@ export default function AdminPage() {
   }
 
   if (authed === null) {
-    return <p className="p-10 text-center text-muted">جاري التحميل...</p>;
+    return (
+      <p role="status" className="grid min-h-screen place-items-center text-muted">
+        <span className="flex items-center gap-3">
+          <Spinner className="h-5 w-5" /> جاري التحميل...
+        </span>
+      </p>
+    );
   }
 
   if (!authed || !db) {
     return (
-      <main className="grid min-h-screen place-items-center px-4">
-        <form onSubmit={login} className="w-full max-w-sm rounded-2xl border border-line bg-white p-6">
-          <h1 className="font-display text-2xl font-bold text-forest">لوحة التحكم</h1>
+      <main className="relative grid min-h-screen place-items-center px-4">
+        <div className="absolute left-4 top-4"><ThemeToggle showLabel /></div>
+        <form
+          onSubmit={login}
+          className="w-full max-w-sm rounded-2xl border border-line bg-white p-6"
+        >
+          <h1 className="font-display text-2xl font-bold text-forest">
+            لوحة التحكم
+          </h1>
           <p className="mt-1 text-sm text-muted">سنتر اياد ابو غالي</p>
           <div className="mt-6">
             <Field label="كلمة المرور">
@@ -157,11 +328,26 @@ export default function AdminPage() {
               />
             </Field>
           </div>
-          {loginError && <p className="mt-3 text-sm text-red-700">{loginError}</p>}
-          <button type="submit" className={`${btnPrimary} mt-5 w-full`}>
-            دخول
+          {loginError && (
+            <p className="mt-3 text-sm text-red-700">{loginError}</p>
+          )}
+          <button
+            type="submit"
+            disabled={loggingIn || !password}
+            className={`${btnPrimary} mt-5 w-full`}
+          >
+            {loggingIn ? (
+              <>
+                <Spinner /> جاري الدخول...
+              </>
+            ) : (
+              "دخول"
+            )}
           </button>
-          <a href="/" className="mt-4 block text-center text-sm text-muted hover:text-ink">
+          <a
+            href="/"
+            className="mt-4 block text-center text-sm text-muted hover:text-ink"
+          >
             العودة للموقع
           </a>
         </form>
@@ -169,7 +355,77 @@ export default function AdminPage() {
     );
   }
 
-  const catName = (id: string) => db.categories.find((c) => c.id === id)?.name ?? "—";
+  const catName = (id: string) =>
+    db.categories.find((c) => c.id === id)?.name ?? "—";
+
+  const exportProducts = () => {
+    const date = new Date().toISOString().slice(0, 10);
+    downloadCsv(`products-${date}.csv`, [
+      [
+        "رقم الموديل",
+        "اسم الموديل",
+        "التصنيف",
+        "السعر (شيكل)",
+        "السعر السابق",
+        "المقاسات",
+        "الموسم",
+        "الألوان (الاسم | الرمز | الصورة)",
+        "صورة الموديل",
+        "جديد",
+        "الوصف",
+      ],
+      ...db.products.map((p) => [
+        p.id,
+        p.name,
+        catName(p.categoryId),
+        p.price,
+        p.oldPrice ?? "",
+        p.sizes.join(" / "),
+        SEASONS.find((s) => s.id === p.season)?.label ?? p.season,
+        p.colors
+          .map((c) => [c.name, c.hex, c.image].join(" | "))
+          .join("; "),
+        p.image,
+        p.isNew ? "نعم" : "لا",
+        p.description,
+      ]),
+    ]);
+  };
+
+  const exportInventory = () => {
+    const date = new Date().toISOString().slice(0, 10);
+    const rows: CsvValue[][] = [
+      [
+        "رقم الموديل",
+        "اسم الموديل",
+        "التصنيف",
+        "الفرع",
+        "المقاس",
+        "الكمية",
+        "حالة التتبع",
+      ],
+    ];
+    for (const p of db.products) {
+      for (const branch of db.branches) {
+        for (const size of p.sizes) {
+          const record = p.inventory.find(
+            (row) => row.branchId === branch.id && row.size === size,
+          );
+          const tracked = p.inventory.length > 0;
+          rows.push([
+            p.id,
+            p.name,
+            catName(p.categoryId),
+            branch.name,
+            size,
+            tracked ? (record?.quantity ?? 0) : "",
+            tracked ? "متتبع" : "غير متتبع",
+          ]);
+        }
+      }
+    }
+    downloadCsv(`inventory-${date}.csv`, rows);
+  };
 
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: "products", label: "الموديلات", count: db.products.length },
@@ -182,13 +438,35 @@ export default function AdminPage() {
     { id: "log", label: "السجل" },
   ];
 
-  const DeleteBtn = ({ kind, id }: { kind: "products" | "categories" | "slides" | "branches" | "offers"; id: string }) =>
+  const DeleteBtn = ({
+    kind,
+    id,
+  }: {
+    kind: "products" | "categories" | "slides" | "branches" | "offers";
+    id: string;
+  }) =>
     confirmId === id ? (
       <span className="flex gap-1">
-        <button type="button" onClick={() => remove(kind, id)} className="rounded-lg bg-red-700 px-3 py-1.5 text-xs text-white">
-          تأكيد الحذف
+        <button
+          type="button"
+          onClick={() => remove(kind, id)}
+          disabled={deletingId === id}
+          className="rounded-lg bg-red-700 px-3 py-1.5 text-xs text-white disabled:opacity-60"
+        >
+          {deletingId === id ? (
+            <>
+              <Spinner /> جاري الحذف...
+            </>
+          ) : (
+            "تأكيد الحذف"
+          )}
         </button>
-        <button type="button" onClick={() => setConfirmId(null)} className="rounded-lg border border-line px-3 py-1.5 text-xs">
+        <button
+          type="button"
+          onClick={() => setConfirmId(null)}
+          disabled={deletingId === id}
+          className="rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-60"
+        >
           إلغاء
         </button>
       </span>
@@ -206,8 +484,11 @@ export default function AdminPage() {
     <div className="min-h-screen">
       <header className="border-b border-line bg-white">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <h1 className="font-display text-xl font-bold text-forest">لوحة التحكم</h1>
-          <div className="flex gap-2">
+          <h1 className="font-display text-xl font-bold text-forest">
+            لوحة التحكم
+          </h1>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
             <a href="/" className={btnGhost}>
               عرض الموقع
             </a>
@@ -234,44 +515,82 @@ export default function AdminPage() {
               }`}
             >
               {t.label}
-              {t.count !== undefined && <span className="num ms-2 opacity-70">{t.count}</span>}
+              {t.count !== undefined && (
+                <span className="num ms-2 opacity-70">{t.count}</span>
+              )}
             </button>
           ))}
         </div>
 
         {tab === "products" && (
           <section className="mt-4">
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-lg font-semibold">الموديلات</h2>
-              <button type="button" className={btnPrimary} onClick={() => setEditing({ kind: "products", item: null })}>
-                + موديل جديد
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className={`${btnGhost} cursor-pointer`}
+                  onClick={exportProducts}
+                >
+                  تنزيل المنتجات CSV
+                </button>
+                <button
+                  type="button"
+                  className={`${btnGhost} cursor-pointer`}
+                  onClick={exportInventory}
+                >
+                  تنزيل المخزون CSV
+                </button>
+                <button
+                  type="button"
+                  className={btnPrimary}
+                  onClick={() => setEditing({ kind: "products", item: null })}
+                >
+                  + موديل جديد
+                </button>
+              </div>
             </div>
             <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
               {db.products.map((p) => (
-                <li key={p.id} className="flex flex-wrap items-center gap-3 p-3">
+                <li
+                  key={p.id}
+                  className="flex flex-wrap items-center gap-3 p-3"
+                >
                   <div className="h-14 w-12 shrink-0 overflow-hidden rounded-lg bg-forest-soft">
                     {p.image && (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={p.image} alt="" className="h-full w-full object-cover" />
+                      <img
+                        src={p.image}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{p.name}</p>
                     <p className="num text-xs text-muted">
-                      {catName(p.categoryId)} · {p.price} ₪{p.oldPrice ? ` (كان ${p.oldPrice})` : ""}
+                      {catName(p.categoryId)} · {p.price} ₪
+                      {p.oldPrice ? ` (كان ${p.oldPrice})` : ""}
                       {p.isNew ? " · جديد" : ""}
                     </p>
                   </div>
                   <div className="flex gap-2">
-                    <button type="button" className={btnGhost} onClick={() => setEditing({ kind: "products", item: p })}>
+                    <button
+                      type="button"
+                      className={btnGhost}
+                      onClick={() => setEditing({ kind: "products", item: p })}
+                    >
                       تعديل
                     </button>
                     <DeleteBtn kind="products" id={p.id} />
                   </div>
                 </li>
               ))}
-              {db.products.length === 0 && <li className="p-6 text-center text-muted">ما في موديلات بعد.</li>}
+              {db.products.length === 0 && (
+                <li className="p-6 text-center text-muted">
+                  ما في موديلات بعد.
+                </li>
+              )}
             </ul>
           </section>
         )}
@@ -280,7 +599,11 @@ export default function AdminPage() {
           <section className="mt-4">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-lg font-semibold">التصنيفات</h2>
-              <button type="button" className={btnPrimary} onClick={() => setEditing({ kind: "categories", item: null })}>
+              <button
+                type="button"
+                className={btnPrimary}
+                onClick={() => setEditing({ kind: "categories", item: null })}
+              >
                 + تصنيف جديد
               </button>
             </div>
@@ -290,11 +613,18 @@ export default function AdminPage() {
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">{c.name}</p>
                     <p className="num text-xs text-muted">
-                      {db.products.filter((p) => p.categoryId === c.id).length} موديل
+                      {db.products.filter((p) => p.categoryId === c.id).length}{" "}
+                      موديل
                     </p>
                   </div>
                   <div className="flex gap-2">
-                    <button type="button" className={btnGhost} onClick={() => setEditing({ kind: "categories", item: c })}>
+                    <button
+                      type="button"
+                      className={btnGhost}
+                      onClick={() =>
+                        setEditing({ kind: "categories", item: c })
+                      }
+                    >
                       تعديل
                     </button>
                     <DeleteBtn kind="categories" id={c.id} />
@@ -308,33 +638,49 @@ export default function AdminPage() {
         {tab === "slides" && (
           <section className="mt-4">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-lg font-semibold">شرائح السلايدر (العروض والأحداث)</h2>
-              <button type="button" className={btnPrimary} onClick={() => setEditing({ kind: "slides", item: null })}>
+              <h2 className="text-lg font-semibold">
+                شرائح السلايدر (العروض والأحداث)
+              </h2>
+              <button
+                type="button"
+                className={btnPrimary}
+                onClick={() => setEditing({ kind: "slides", item: null })}
+              >
                 + شريحة جديدة
               </button>
             </div>
             <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
               {db.slides.map((s) => (
-                <li key={s.id} className="flex flex-wrap items-center gap-3 p-3">
+                <li
+                  key={s.id}
+                  className="flex flex-wrap items-center gap-3 p-3"
+                >
                   <span
                     aria-hidden
-                    className={`h-10 w-10 shrink-0 rounded-lg ${
-                      s.theme === "forest" ? "bg-forest" : s.theme === "ink" ? "bg-ink" : "bg-gold"
-                    }`}
+                    style={{ backgroundColor: hexOf(s.theme) }}
+                    className="h-10 w-10 shrink-0 rounded-lg border border-line"
                   />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{s.title}</p>
                     <p className="truncate text-xs text-muted">{s.tag}</p>
                   </div>
                   <div className="flex gap-2">
-                    <button type="button" className={btnGhost} onClick={() => setEditing({ kind: "slides", item: s })}>
+                    <button
+                      type="button"
+                      className={btnGhost}
+                      onClick={() => setEditing({ kind: "slides", item: s })}
+                    >
                       تعديل
                     </button>
                     <DeleteBtn kind="slides" id={s.id} />
                   </div>
                 </li>
               ))}
-              {db.slides.length === 0 && <li className="p-6 text-center text-muted">ما في شرائح. السلايدر مخفي.</li>}
+              {db.slides.length === 0 && (
+                <li className="p-6 text-center text-muted">
+                  ما في شرائح. السلايدر مخفي.
+                </li>
+              )}
             </ul>
           </section>
         )}
@@ -343,13 +689,20 @@ export default function AdminPage() {
           <section className="mt-4">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-lg font-semibold">فروع المحل</h2>
-              <button type="button" className={btnPrimary} onClick={() => setEditing({ kind: "branches", item: null })}>
+              <button
+                type="button"
+                className={btnPrimary}
+                onClick={() => setEditing({ kind: "branches", item: null })}
+              >
                 + فرع جديد
               </button>
             </div>
             <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
               {db.branches.map((b) => (
-                <li key={b.id} className="flex flex-wrap items-center gap-3 p-3">
+                <li
+                  key={b.id}
+                  className="flex flex-wrap items-center gap-3 p-3"
+                >
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">{b.name}</p>
                     <p className="truncate text-xs text-muted">
@@ -358,14 +711,20 @@ export default function AdminPage() {
                     </p>
                   </div>
                   <div className="flex gap-2">
-                    <button type="button" className={btnGhost} onClick={() => setEditing({ kind: "branches", item: b })}>
+                    <button
+                      type="button"
+                      className={btnGhost}
+                      onClick={() => setEditing({ kind: "branches", item: b })}
+                    >
                       تعديل
                     </button>
                     <DeleteBtn kind="branches" id={b.id} />
                   </div>
                 </li>
               ))}
-              {db.branches.length === 0 && <li className="p-6 text-center text-muted">ما في فروع.</li>}
+              {db.branches.length === 0 && (
+                <li className="p-6 text-center text-muted">ما في فروع.</li>
+              )}
             </ul>
           </section>
         )}
@@ -374,33 +733,56 @@ export default function AdminPage() {
           <section className="mt-4">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-lg font-semibold">العروض والخصومات</h2>
-              <button type="button" className={btnPrimary} onClick={() => setEditing({ kind: "offers", item: null })}>
+              <button
+                type="button"
+                className={btnPrimary}
+                onClick={() => setEditing({ kind: "offers", item: null })}
+              >
                 + عرض جديد
               </button>
             </div>
             <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
               {db.offers.map((o) => {
                 const now = Date.now();
-                const status = !o.active ? "متوقف" : o.endsAt <= now ? "منتهٍ" : o.startsAt > now ? "لم يبدأ" : "فعّال";
+                const status = !o.active
+                  ? "متوقف"
+                  : o.endsAt <= now
+                    ? "منتهٍ"
+                    : o.startsAt > now
+                      ? "لم يبدأ"
+                      : "فعّال";
                 return (
-                  <li key={o.id} className="flex flex-wrap items-center gap-3 p-3">
+                  <li
+                    key={o.id}
+                    className="flex flex-wrap items-center gap-3 p-3"
+                  >
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">
-                        {o.title} <span className="num text-sm text-forest">· خصم {o.discount}%</span>
+                        {o.title}{" "}
+                        <span className="num text-sm text-forest">
+                          · خصم {o.discount}%
+                        </span>
                       </p>
                       <p className="num truncate text-xs text-muted">
-                        {gazaDate(o.startsAt)} ← {gazaDate(o.endsAt)} · {o.productIds.length} موديل
+                        {gazaDate(o.startsAt)} ← {gazaDate(o.endsAt)} ·{" "}
+                        {o.productIds.length} موديل
                       </p>
                     </div>
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-xs ${
-                        isLive(o, now) ? "bg-forest-soft text-forest" : "bg-paper text-muted"
+                        isLive(o, now)
+                          ? "bg-forest-soft text-forest"
+                          : "bg-paper text-muted"
                       }`}
                     >
                       {status}
                     </span>
                     <div className="flex gap-2">
-                      <button type="button" className={btnGhost} onClick={() => setEditing({ kind: "offers", item: o })}>
+                      <button
+                        type="button"
+                        className={btnGhost}
+                        onClick={() => setEditing({ kind: "offers", item: o })}
+                      >
                         تعديل
                       </button>
                       <DeleteBtn kind="offers" id={o.id} />
@@ -408,14 +790,18 @@ export default function AdminPage() {
                   </li>
                 );
               })}
-              {db.offers.length === 0 && <li className="p-6 text-center text-muted">ما في عروض.</li>}
+              {db.offers.length === 0 && (
+                <li className="p-6 text-center text-muted">ما في عروض.</li>
+              )}
             </ul>
           </section>
         )}
 
         {tab === "log" && <LogTab />}
 
-        {tab === "account" && <AccountForm onDone={() => notify("تم تغيير كلمة المرور")} />}
+        {tab === "account" && (
+          <AccountForm onDone={() => notify("تم تغيير كلمة المرور")} />
+        )}
 
         {tab === "settings" && (
           <SettingsForm
@@ -498,7 +884,14 @@ export default function AdminPage() {
   );
 }
 
-function Modal({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+function Modal({
+  children,
+  onClose,
+}: {
+  children: React.ReactNode;
+  onClose: () => void;
+}) {
+  useScrollLock(true);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -506,11 +899,15 @@ function Modal({ children, onClose }: { children: React.ReactNode; onClose: () =
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-40 grid place-items-end bg-ink/50 sm:place-items-center" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-40 grid place-items-end bg-ink/50 sm:place-items-center"
+      onClick={onClose}
+    >
       <div
         role="dialog"
         aria-modal="true"
-        className="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 sm:max-w-lg sm:rounded-2xl"
+        data-lenis-prevent
+        className="modal-scroll max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 sm:max-w-lg sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {children}
@@ -538,7 +935,13 @@ function FormShell({
       {children}
       {error && <p className="text-sm text-red-700">{error}</p>}
       <button type="submit" disabled={saving} className={btnPrimary}>
-        {saving ? "جاري الحفظ..." : "حفظ"}
+        {saving ? (
+          <>
+            <Spinner /> جاري الحفظ...
+          </>
+        ) : (
+          "حفظ"
+        )}
       </button>
     </form>
   );
@@ -560,7 +963,12 @@ function ProductForm({
     categoryId: item?.categoryId ?? categories[0]?.id ?? "",
     season: item?.season ?? "all",
     // مخزون كل خانة (فرع|مقاس) كنص حتى تقبل الخانة الفارغة (= غير مسجّل)
-    inv: Object.fromEntries((item?.inventory ?? []).map((r) => [`${r.branchId}|${r.size}`, String(r.quantity)])) as Record<string, string>,
+    inv: Object.fromEntries(
+      (item?.inventory ?? []).map((r) => [
+        `${r.branchId}|${r.size}`,
+        String(r.quantity),
+      ]),
+    ) as Record<string, string>,
     colors: (item?.colors ?? []) as ProductColor[],
     price: item ? String(item.price) : "",
     oldPrice: item?.oldPrice ? String(item.oldPrice) : "",
@@ -572,20 +980,23 @@ function ProductForm({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
   // قائمة المقاسات الحالية مستخرجة من حقل النص، لنعرض زراً لكل مقاس
   const sizeList = f.sizes
     .split(/[,،\s]+/)
     .map((s) => s.trim())
     .filter(Boolean);
-  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) =>
+    setF((s) => ({ ...s, [k]: v }));
 
   // يرفع صورة ويرجع رابطها (أو يعرض الخطأ). تستعمله الصورة الرئيسية وصور الألوان
   async function upload(file?: File): Promise<string | null> {
     if (!file) return null;
     setError("");
     setUploading(true);
+    setProgress(0);
     try {
-      return await uploadPhoto(file);
+      return await uploadPhoto(file, setProgress);
     } catch (e) {
       setError((e as Error).message);
       return null;
@@ -600,7 +1011,10 @@ function ProductForm({
   }
 
   const setColor = (i: number, patch: Partial<ProductColor>) =>
-    set("colors", f.colors.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+    set(
+      "colors",
+      f.colors.map((c, j) => (j === i ? { ...c, ...patch } : c)),
+    );
 
   async function pickColorFile(i: number, file?: File) {
     const url = await upload(file);
@@ -615,7 +1029,11 @@ function ProductForm({
     const inventory = branches.flatMap((b) =>
       sizeList
         .filter((sz) => (f.inv[`${b.id}|${sz}`] ?? "") !== "")
-        .map((sz) => ({ branchId: b.id, size: sz, quantity: Number(f.inv[`${b.id}|${sz}`]) }))
+        .map((sz) => ({
+          branchId: b.id,
+          size: sz,
+          quantity: Number(f.inv[`${b.id}|${sz}`]),
+        })),
     );
     const { inv: _inv, ...rest } = f;
     const body = { ...rest, inventory };
@@ -628,12 +1046,28 @@ function ProductForm({
   }
 
   return (
-    <FormShell title={item ? "تعديل موديل" : "موديل جديد"} error={error} saving={saving || uploading} onSubmit={submit}>
+    <FormShell
+      title={item ? "تعديل موديل" : "موديل جديد"}
+      error={error}
+      saving={saving || uploading}
+      onSubmit={submit}
+    >
       <Field label="اسم الموديل">
-        <input id="p-name" className={input} value={f.name} onChange={(e) => set("name", e.target.value)} required />
+        <input
+          id="p-name"
+          className={input}
+          value={f.name}
+          onChange={(e) => set("name", e.target.value)}
+          required
+        />
       </Field>
       <Field label="التصنيف">
-        <select id="p-cat" className={input} value={f.categoryId} onChange={(e) => set("categoryId", e.target.value)}>
+        <select
+          id="p-cat"
+          className={input}
+          value={f.categoryId}
+          onChange={(e) => set("categoryId", e.target.value)}
+        >
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -657,25 +1091,52 @@ function ProductForm({
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="السعر (₪)">
-          <input id="p-price" type="number" min={0} step="0.01" className={`${input} num`} value={f.price} onChange={(e) => set("price", e.target.value)} required />
+          <input
+            id="p-price"
+            type="number"
+            min={0}
+            step="0.01"
+            className={`${input} num`}
+            value={f.price}
+            onChange={(e) => set("price", e.target.value)}
+            required
+          />
         </Field>
         <Field label="السعر قبل الخصم (اختياري)">
-          <input id="p-old" type="number" min={0} step="0.01" className={`${input} num`} value={f.oldPrice} onChange={(e) => set("oldPrice", e.target.value)} />
+          <input
+            id="p-old"
+            type="number"
+            min={0}
+            step="0.01"
+            className={`${input} num`}
+            value={f.oldPrice}
+            onChange={(e) => set("oldPrice", e.target.value)}
+          />
         </Field>
       </div>
       <Field label="المقاسات (افصل بفاصلة)">
-        <input id="p-sizes" className={input} value={f.sizes} onChange={(e) => set("sizes", e.target.value)} placeholder="S, M, L, XL" />
+        <input
+          id="p-sizes"
+          className={input}
+          value={f.sizes}
+          onChange={(e) => set("sizes", e.target.value)}
+          placeholder="S, M, L, XL"
+        />
       </Field>
       {sizeList.length > 0 && (
         <div className="grid gap-2">
           <span className="text-sm font-medium">المخزون لكل فرع</span>
           {branches.length === 0 ? (
-            <p className="text-xs text-muted">أضف فروعاً من تبويب «الفروع» أولاً لتسجيل المخزون.</p>
+            <p className="text-xs text-muted">
+              أضف فروعاً من تبويب «الفروع» أولاً لتسجيل المخزون.
+            </p>
           ) : (
             <>
               <p className="text-xs text-muted">
-                اكتب الكمية في كل فرع. اكتب 0 للمقاس النافد. إذا تركت كل الخانات فارغة لا يُتتبَّع مخزون الموديل ويظهر
-                متوفراً. بعد تسجيل أي كمية، الخانة الفارغة تُحسب 0. الكمية الكلية 2 أو أقل تظهر للزبونة «آخر قطع».
+                اكتب الكمية في كل فرع. اكتب 0 للمقاس النافد. إذا تركت كل الخانات
+                فارغة لا يُتتبَّع مخزون الموديل ويظهر متوفراً. بعد تسجيل أي
+                كمية، الخانة الفارغة تُحسب 0. الكمية الكلية 2 أو أقل تظهر
+                للزبونة «آخر قطع».
               </p>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-max text-sm">
@@ -692,7 +1153,10 @@ function ProductForm({
                   </thead>
                   <tbody>
                     {sizeList.map((sz) => {
-                      const total = branches.reduce((n, b) => n + (Number(f.inv[`${b.id}|${sz}`]) || 0), 0);
+                      const total = branches.reduce(
+                        (n, b) => n + (Number(f.inv[`${b.id}|${sz}`]) || 0),
+                        0,
+                      );
                       return (
                         <tr key={sz}>
                           <td className="num p-1 font-medium">{sz}</td>
@@ -708,13 +1172,20 @@ function ProductForm({
                                   inputMode="numeric"
                                   aria-label={`${b.name} - المقاس ${sz}`}
                                   value={f.inv[k] ?? ""}
-                                  onChange={(e) => set("inv", { ...f.inv, [k]: e.target.value })}
+                                  onChange={(e) =>
+                                    set("inv", {
+                                      ...f.inv,
+                                      [k]: e.target.value,
+                                    })
+                                  }
                                   className={`${input} num w-20 text-center ${f.inv[k] === "0" ? "border-red-700 bg-red-50" : ""}`}
                                 />
                               </td>
                             );
                           })}
-                          <td className="num p-1 text-center text-muted">{total}</td>
+                          <td className="num p-1 text-center text-muted">
+                            {total}
+                          </td>
                         </tr>
                       );
                     })}
@@ -726,7 +1197,13 @@ function ProductForm({
         </div>
       )}
       <Field label="وصف قصير">
-        <textarea id="p-desc" rows={2} className={input} value={f.description} onChange={(e) => set("description", e.target.value)} />
+        <textarea
+          id="p-desc"
+          rows={2}
+          className={input}
+          value={f.description}
+          onChange={(e) => set("description", e.target.value)}
+        />
       </Field>
 
       <div className="grid gap-3">
@@ -736,7 +1213,12 @@ function ProductForm({
             type="button"
             className="text-sm text-forest underline"
             disabled={f.colors.length >= 12}
-            onClick={() => set("colors", [...f.colors, { name: "", hex: "#14403b", image: "" }])}
+            onClick={() =>
+              set("colors", [
+                ...f.colors,
+                { name: "", hex: "#14403b", image: "" },
+              ])
+            }
           >
             + إضافة لون
           </button>
@@ -762,7 +1244,12 @@ function ProductForm({
               <button
                 type="button"
                 className="shrink-0 text-xs text-red-700 underline"
-                onClick={() => set("colors", f.colors.filter((_, j) => j !== i))}
+                onClick={() =>
+                  set(
+                    "colors",
+                    f.colors.filter((_, j) => j !== i),
+                  )
+                }
               >
                 حذف
               </button>
@@ -771,7 +1258,11 @@ function ProductForm({
               <div className="h-16 w-12 shrink-0 overflow-hidden rounded-lg bg-forest-soft">
                 {c.image && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={c.image} alt="" className="h-full w-full object-cover" />
+                  <img
+                    src={c.image}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
                 )}
               </div>
               <div className="grid min-w-0 flex-1 gap-1">
@@ -783,7 +1274,11 @@ function ProductForm({
                   className="text-xs"
                 />
                 {c.image && (
-                  <button type="button" className="w-fit text-xs text-red-700 underline" onClick={() => setColor(i, { image: "" })}>
+                  <button
+                    type="button"
+                    className="w-fit text-xs text-red-700 underline"
+                    onClick={() => setColor(i, { image: "" })}
+                  >
                     إزالة صورة هذا اللون
                   </button>
                 )}
@@ -792,7 +1287,8 @@ function ProductForm({
           </div>
         ))}
         <p className="text-xs text-muted">
-          صوّر الموديل بكل لون بنفس الزاوية والخلفية، وارفع صورة لكل لون. اللون بدون صورة يظهر كنقطة فقط.
+          صوّر الموديل بكل لون بنفس الزاوية والخلفية، وارفع صورة لكل لون. اللون
+          بدون صورة يظهر كنقطة فقط.
         </p>
       </div>
 
@@ -802,7 +1298,11 @@ function ProductForm({
           <div className="h-20 w-16 shrink-0 overflow-hidden rounded-lg bg-forest-soft">
             {f.image && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={f.image} alt="" className="h-full w-full object-cover" />
+              <img
+                src={f.image}
+                alt=""
+                className="h-full w-full object-cover"
+              />
             )}
           </div>
           <div className="grid min-w-0 flex-1 gap-2">
@@ -820,26 +1320,55 @@ function ProductForm({
               value={f.image}
               onChange={(e) => set("image", e.target.value)}
             />
-            {uploading && <p className="text-xs text-muted">جاري رفع الصورة...</p>}
+            {uploading && (
+              <div role="status" className="grid gap-1">
+                <div className="h-1.5 overflow-hidden rounded-full bg-forest-soft">
+                  <div
+                    className="h-full bg-forest transition-[width] duration-150"
+                    style={{ width: `${Math.max(progress, 5)}%` }}
+                  />
+                </div>
+                <p className="num text-xs text-muted">
+                  جاري رفع الصورة... {progress > 0 ? `${progress}%` : ""}
+                </p>
+              </div>
+            )}
             {f.image && (
-              <button type="button" className="w-fit text-xs text-red-700 underline" onClick={() => set("image", "")}>
+              <button
+                type="button"
+                className="w-fit text-xs text-red-700 underline"
+                onClick={() => set("image", "")}
+              >
                 إزالة الصورة
               </button>
             )}
           </div>
         </div>
-        <p className="text-xs text-muted">بدون صورة بتظهر رسمة بديلة بلون هادئ.</p>
+        <p className="text-xs text-muted">
+          بدون صورة بتظهر رسمة بديلة بلون هادئ.
+        </p>
       </div>
 
       <label className="flex items-center gap-2 text-sm">
-        <input id="p-new" type="checkbox" checked={f.isNew} onChange={(e) => set("isNew", e.target.checked)} />
+        <input
+          id="p-new"
+          type="checkbox"
+          checked={f.isNew}
+          onChange={(e) => set("isNew", e.target.checked)}
+        />
         علامة «جديد» على البطاقة
       </label>
     </FormShell>
   );
 }
 
-function CategoryForm({ item, onDone }: { item: Category | null; onDone: () => void }) {
+function CategoryForm({
+  item,
+  onDone,
+}: {
+  item: Category | null;
+  onDone: () => void;
+}) {
   const [name, setName] = useState(item?.name ?? "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -857,15 +1386,33 @@ function CategoryForm({ item, onDone }: { item: Category | null; onDone: () => v
   }
 
   return (
-    <FormShell title={item ? "تعديل تصنيف" : "تصنيف جديد"} error={error} saving={saving} onSubmit={submit}>
+    <FormShell
+      title={item ? "تعديل تصنيف" : "تصنيف جديد"}
+      error={error}
+      saving={saving}
+      onSubmit={submit}
+    >
       <Field label="اسم التصنيف">
-        <input id="c-name" className={input} value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+        <input
+          id="c-name"
+          className={input}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+          autoFocus
+        />
       </Field>
     </FormShell>
   );
 }
 
-function SlideForm({ item, onDone }: { item: Slide | null; onDone: () => void }) {
+function SlideForm({
+  item,
+  onDone,
+}: {
+  item: Slide | null;
+  onDone: () => void;
+}) {
   const [f, setF] = useState({
     tag: item?.tag ?? "",
     title: item?.title ?? "",
@@ -876,7 +1423,8 @@ function SlideForm({ item, onDone }: { item: Slide | null; onDone: () => void })
   });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) =>
+    setF((s) => ({ ...s, [k]: v }));
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -891,36 +1439,108 @@ function SlideForm({ item, onDone }: { item: Slide | null; onDone: () => void })
   }
 
   return (
-    <FormShell title={item ? "تعديل شريحة" : "شريحة جديدة"} error={error} saving={saving} onSubmit={submit}>
+    <FormShell
+      title={item ? "تعديل شريحة" : "شريحة جديدة"}
+      error={error}
+      saving={saving}
+      onSubmit={submit}
+    >
       <Field label="وسم صغير (مثل: وصل حديثاً)">
-        <input id="s-tag" className={input} value={f.tag} onChange={(e) => set("tag", e.target.value)} />
+        <input
+          id="s-tag"
+          className={input}
+          value={f.tag}
+          onChange={(e) => set("tag", e.target.value)}
+        />
       </Field>
       <Field label="العنوان">
-        <input id="s-title" className={input} value={f.title} onChange={(e) => set("title", e.target.value)} required />
+        <input
+          id="s-title"
+          className={input}
+          value={f.title}
+          onChange={(e) => set("title", e.target.value)}
+          required
+        />
       </Field>
       <Field label="سطر توضيحي">
-        <textarea id="s-sub" rows={2} className={input} value={f.subtitle} onChange={(e) => set("subtitle", e.target.value)} />
+        <textarea
+          id="s-sub"
+          rows={2}
+          className={input}
+          value={f.subtitle}
+          onChange={(e) => set("subtitle", e.target.value)}
+        />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="نص الزر">
-          <input id="s-cta" className={input} value={f.cta} onChange={(e) => set("cta", e.target.value)} />
+          <input
+            id="s-cta"
+            className={input}
+            value={f.cta}
+            onChange={(e) => set("cta", e.target.value)}
+          />
         </Field>
         <Field label="وجهة الزر">
-          <input id="s-target" dir="ltr" className={input} value={f.target} onChange={(e) => set("target", e.target.value)} />
+          <input
+            id="s-target"
+            dir="ltr"
+            className={input}
+            value={f.target}
+            onChange={(e) => set("target", e.target.value)}
+          />
         </Field>
       </div>
-      <Field label="لون الشريحة">
-        <select id="s-theme" className={input} value={f.theme} onChange={(e) => set("theme", e.target.value as SlideTheme)}>
-          <option value="forest">أخضر</option>
-          <option value="ink">أسود</option>
-          <option value="gold">ذهبي</option>
-        </select>
-      </Field>
+      <fieldset>
+        <legend className="mb-2 text-sm font-medium">لون الشريحة</legend>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {PRESETS.map((p) => (
+            <button
+              key={p.value}
+              type="button"
+              title={p.name}
+              aria-label={p.name}
+              aria-pressed={hexOf(f.theme) === hexOf(p.value)}
+              onClick={() => set("theme", p.value)}
+              style={{ backgroundColor: hexOf(p.value) }}
+              className={`h-9 w-9 cursor-pointer rounded-full border-2 border-white outline-1 transition ${
+                hexOf(f.theme) === hexOf(p.value)
+                  ? "outline-2 outline-forest ring-2 ring-forest/30"
+                  : "outline-line hover:outline-forest"
+              }`}
+            />
+          ))}
+          <label className="flex cursor-pointer items-center gap-2 rounded-full border border-line bg-white px-3 py-1.5 text-xs">
+            لون آخر
+            <input
+              id="s-theme"
+              type="color"
+              value={hexOf(f.theme)}
+              onChange={(e) => set("theme", e.target.value)}
+              className="h-6 w-8 cursor-pointer border-0 bg-transparent p-0"
+            />
+          </label>
+        </div>
+        <div
+          aria-hidden
+          style={{ backgroundColor: hexOf(f.theme), color: fgOf(f.theme) }}
+          className="mt-3 rounded-xl px-4 py-3 text-sm"
+        >
+          <b>{f.title || "عنوان الشريحة"}</b> · هكذا تظهر الكتابة فوق هذا اللون
+        </div>
+      </fieldset>
     </FormShell>
   );
 }
 
-function OfferForm({ item, products, onDone }: { item: Offer | null; products: Product[]; onDone: () => void }) {
+function OfferForm({
+  item,
+  products,
+  onDone,
+}: {
+  item: Offer | null;
+  products: Product[];
+  onDone: () => void;
+}) {
   const today = gazaDate(Date.now());
   const [f, setF] = useState({
     title: item?.title ?? "",
@@ -934,78 +1554,164 @@ function OfferForm({ item, products, onDone }: { item: Offer | null; products: P
   const [q, setQ] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }));
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) =>
+    setF((p) => ({ ...p, [k]: v }));
 
   const shown = products.filter((p) => p.name.includes(q.trim()));
-  const toggle = (id: string) => setIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  const toggle = (id: string) =>
+    setIds((cur) =>
+      cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id],
+    );
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     setError("");
     const body = { ...f, productIds: ids };
-    const r = item ? await api("PUT", `/api/admin/offers/${item.id}`, body) : await api("POST", "/api/admin/offers", body);
+    const r = item
+      ? await api("PUT", `/api/admin/offers/${item.id}`, body)
+      : await api("POST", "/api/admin/offers", body);
     setSaving(false);
     if (!r.ok) return setError(r.error);
     onDone();
   }
 
   return (
-    <FormShell title={item ? "تعديل عرض" : "عرض جديد"} error={error} saving={saving} onSubmit={submit}>
+    <FormShell
+      title={item ? "تعديل عرض" : "عرض جديد"}
+      error={error}
+      saving={saving}
+      onSubmit={submit}
+    >
       <Field label="عنوان العرض (مثل: عروض الشتاء)">
-        <input id="o-title" className={input} value={f.title} onChange={(e) => set("title", e.target.value)} required autoFocus />
+        <input
+          id="o-title"
+          className={input}
+          value={f.title}
+          onChange={(e) => set("title", e.target.value)}
+          required
+          autoFocus
+        />
       </Field>
       <Field label="وصف قصير (اختياري)">
-        <input id="o-desc" className={input} value={f.description} onChange={(e) => set("description", e.target.value)} />
+        <input
+          id="o-desc"
+          className={input}
+          value={f.description}
+          onChange={(e) => set("description", e.target.value)}
+        />
       </Field>
       <div className="grid grid-cols-3 gap-3">
         <Field label="الخصم %">
-          <input id="o-discount" type="number" min={1} max={90} className={`${input} num`} value={f.discount} onChange={(e) => set("discount", e.target.value)} required />
+          <input
+            id="o-discount"
+            type="number"
+            min={1}
+            max={90}
+            className={`${input} num`}
+            value={f.discount}
+            onChange={(e) => set("discount", e.target.value)}
+            required
+          />
         </Field>
         <Field label="من تاريخ">
-          <input id="o-start" type="date" className={`${input} num`} value={f.startDate} onChange={(e) => set("startDate", e.target.value)} required />
+          <input
+            id="o-start"
+            type="date"
+            className={`${input} num`}
+            value={f.startDate}
+            onChange={(e) => set("startDate", e.target.value)}
+            required
+          />
         </Field>
         <Field label="إلى تاريخ (يشمل اليوم)">
-          <input id="o-end" type="date" className={`${input} num`} value={f.endDate} min={f.startDate} onChange={(e) => set("endDate", e.target.value)} required />
+          <input
+            id="o-end"
+            type="date"
+            className={`${input} num`}
+            value={f.endDate}
+            min={f.startDate}
+            onChange={(e) => set("endDate", e.target.value)}
+            required
+          />
         </Field>
       </div>
       <label className="flex items-center gap-2 text-sm">
-        <input id="o-active" type="checkbox" checked={f.active} onChange={(e) => set("active", e.target.checked)} />
+        <input
+          id="o-active"
+          type="checkbox"
+          checked={f.active}
+          onChange={(e) => set("active", e.target.checked)}
+        />
         العرض مفعّل (يظهر للزوار خلال تاريخه)
       </label>
       <div className="grid gap-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-medium">الموديلات المشمولة ({ids.length})</span>
+          <span className="text-sm font-medium">
+            الموديلات المشمولة ({ids.length})
+          </span>
           <div className="flex gap-3 text-xs">
-            <button type="button" className="text-forest underline" onClick={() => setIds(Array.from(new Set([...ids, ...shown.map((p) => p.id)])))}>
+            <button
+              type="button"
+              className="text-forest underline"
+              onClick={() =>
+                setIds(Array.from(new Set([...ids, ...shown.map((p) => p.id)])))
+              }
+            >
               تحديد الظاهر
             </button>
-            <button type="button" className="text-red-700 underline" onClick={() => setIds([])}>
+            <button
+              type="button"
+              className="text-red-700 underline"
+              onClick={() => setIds([])}
+            >
               إلغاء الكل
             </button>
           </div>
         </div>
-        <input id="o-search" className={input} placeholder="ابحث عن موديل..." value={q} onChange={(e) => setQ(e.target.value)} />
+        <input
+          id="o-search"
+          className={input}
+          placeholder="ابحث عن موديل..."
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
         <ul className="max-h-60 overflow-y-auto rounded-xl border border-line">
           {shown.map((p) => (
             <li key={p.id}>
               <label className="flex cursor-pointer items-center gap-2 border-b border-line px-3 py-2 text-sm last:border-b-0 hover:bg-paper">
-                <input type="checkbox" checked={ids.includes(p.id)} onChange={() => toggle(p.id)} />
+                <input
+                  type="checkbox"
+                  checked={ids.includes(p.id)}
+                  onChange={() => toggle(p.id)}
+                />
                 <span className="min-w-0 flex-1 truncate">{p.name}</span>
                 <span className="num text-xs text-muted">{p.price} ₪</span>
               </label>
             </li>
           ))}
-          {shown.length === 0 && <li className="p-3 text-center text-sm text-muted">ما في نتائج</li>}
+          {shown.length === 0 && (
+            <li className="p-3 text-center text-sm text-muted">ما في نتائج</li>
+          )}
         </ul>
-        <p className="text-xs text-muted">الخصم يُطبَّق على السعر الحالي للموديل ويظهر السعر الأصلي مشطوباً، ويزول تلقائياً بانتهاء التاريخ.</p>
+        <p className="text-xs text-muted">
+          الخصم يُطبَّق على السعر الحالي للموديل ويظهر السعر الأصلي مشطوباً،
+          ويزول تلقائياً بانتهاء التاريخ.
+        </p>
       </div>
     </FormShell>
   );
 }
 
 const LOG_ACTION = { create: "إضافة", update: "تعديل", delete: "حذف" } as const;
-const LOG_ENTITY = { products: "موديل", categories: "تصنيف", slides: "شريحة", branches: "فرع", offers: "عرض", settings: "" } as const;
+const LOG_ENTITY = {
+  products: "موديل",
+  categories: "تصنيف",
+  slides: "شريحة",
+  branches: "فرع",
+  offers: "عرض",
+  settings: "",
+} as const;
 
 // سجل بسيط لآخر 100 عملية: ماذا ومتى. يُحمَّل عند فتح التبويب فقط
 function LogTab() {
@@ -1013,7 +1719,9 @@ function LogTab() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api<ActivityLog[]>("GET", "/api/admin/log").then((r) => (r.ok ? setRows(r.data) : setError(r.error)));
+    api<ActivityLog[]>("GET", "/api/admin/log").then((r) =>
+      r.ok ? setRows(r.data) : setError(r.error),
+    );
   }, []);
 
   if (error) return <p className="mt-4 text-sm text-red-700">{error}</p>;
@@ -1024,7 +1732,10 @@ function LogTab() {
       <h2 className="mb-3 text-lg font-semibold">آخر العمليات</h2>
       <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
         {rows.map((r) => (
-          <li key={r.id} className="flex flex-wrap items-center gap-3 p-3 text-sm">
+          <li
+            key={r.id}
+            className="flex flex-wrap items-center gap-3 p-3 text-sm"
+          >
             <span
               className={`rounded-full px-2.5 py-0.5 text-xs ${
                 r.action === "delete"
@@ -1040,21 +1751,36 @@ function LogTab() {
               {LOG_ENTITY[r.entity]} {r.name && `«${r.name}»`}
             </span>
             <time dir="ltr" className="num text-xs text-muted">
-              {new Date(r.createdAt).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}
+              {new Date(r.createdAt).toLocaleString("en-GB", {
+                dateStyle: "short",
+                timeStyle: "short",
+              })}
             </time>
           </li>
         ))}
-        {rows.length === 0 && <li className="p-6 text-center text-muted">ما في عمليات مسجّلة بعد.</li>}
+        {rows.length === 0 && (
+          <li className="p-6 text-center text-muted">
+            ما في عمليات مسجّلة بعد.
+          </li>
+        )}
       </ul>
     </section>
   );
 }
 
-function BranchForm({ item, onDone }: { item: Branch | null; onDone: () => void }) {
+function BranchForm({
+  item,
+  onDone,
+}: {
+  item: Branch | null;
+  onDone: () => void;
+}) {
   const [name, setName] = useState(item?.name ?? "");
   const [details, setDetails] = useState(item?.details ?? "");
   const [pos, setPos] = useState<{ lat: number; lng: number } | null>(
-    item && item.lat !== null && item.lng !== null ? { lat: item.lat, lng: item.lng } : null
+    item && item.lat !== null && item.lng !== null
+      ? { lat: item.lat, lng: item.lng }
+      : null,
   );
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -1063,7 +1789,12 @@ function BranchForm({ item, onDone }: { item: Branch | null; onDone: () => void 
     e.preventDefault();
     setSaving(true);
     setError("");
-    const body = { name, details, lat: pos?.lat ?? null, lng: pos?.lng ?? null };
+    const body = {
+      name,
+      details,
+      lat: pos?.lat ?? null,
+      lng: pos?.lng ?? null,
+    };
     const r = item
       ? await api("PUT", `/api/admin/branches/${item.id}`, body)
       : await api("POST", "/api/admin/branches", body);
@@ -1073,20 +1804,52 @@ function BranchForm({ item, onDone }: { item: Branch | null; onDone: () => void 
   }
 
   return (
-    <FormShell title={item ? "تعديل فرع" : "فرع جديد"} error={error} saving={saving} onSubmit={submit}>
+    <FormShell
+      title={item ? "تعديل فرع" : "فرع جديد"}
+      error={error}
+      saving={saving}
+      onSubmit={submit}
+    >
       <Field label="اسم الفرع">
-        <input id="b-name" className={input} value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+        <input
+          id="b-name"
+          className={input}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+          autoFocus
+        />
       </Field>
       <Field label="وصف المكان (مثل: مقابل كافي لانوفا)">
-        <input id="b-details" className={input} value={details} onChange={(e) => setDetails(e.target.value)} />
+        <input
+          id="b-details"
+          className={input}
+          value={details}
+          onChange={(e) => setDetails(e.target.value)}
+        />
       </Field>
       <div>
-        <p className="mb-1 text-sm">موقع الفرع: حرّك الخريطة ثم اضغط على مكان الفرع بالضبط</p>
-        <BranchMap lat={pos?.lat ?? null} lng={pos?.lng ?? null} height="18rem" onPick={(lat, lng) => setPos({ lat, lng })} />
+        <p className="mb-1 text-sm">
+          موقع الفرع: حرّك الخريطة ثم اضغط على مكان الفرع بالضبط
+        </p>
+        <BranchMap
+          lat={pos?.lat ?? null}
+          lng={pos?.lng ?? null}
+          height="18rem"
+          onPick={(lat, lng) => setPos({ lat, lng })}
+        />
         <p className="mt-2 flex items-center justify-between gap-2 text-xs text-muted">
-          <span>{pos ? "تم تحديد الموقع" : "لم يُحدَّد موقع. بدونه لا يظهر زر الخريطة للزوار."}</span>
+          <span>
+            {pos
+              ? "تم تحديد الموقع"
+              : "لم يُحدَّد موقع. بدونه لا يظهر زر الخريطة للزوار."}
+          </span>
           {pos && (
-            <button type="button" className="text-red-700 underline" onClick={() => setPos(null)}>
+            <button
+              type="button"
+              className="text-red-700 underline"
+              onClick={() => setPos(null)}
+            >
               إزالة الموقع
             </button>
           )}
@@ -1096,11 +1859,18 @@ function BranchForm({ item, onDone }: { item: Branch | null; onDone: () => void 
   );
 }
 
-function SettingsForm({ initial, onSaved }: { initial: Settings; onSaved: () => void }) {
+function SettingsForm({
+  initial,
+  onSaved,
+}: {
+  initial: Settings;
+  onSaved: () => void;
+}) {
   const [f, setF] = useState<Settings>(initial);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setF((s) => ({ ...s, [k]: v }));
+  const set = <K extends keyof Settings>(k: K, v: Settings[K]) =>
+    setF((s) => ({ ...s, [k]: v }));
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -1113,38 +1883,124 @@ function SettingsForm({ initial, onSaved }: { initial: Settings; onSaved: () => 
   }
 
   return (
-    <form onSubmit={submit} className="mt-4 grid gap-4 rounded-2xl border border-line bg-white p-5 md:grid-cols-2">
+    <form
+      onSubmit={submit}
+      className="mt-4 grid gap-4 rounded-2xl border border-line bg-white p-5 md:grid-cols-2"
+    >
       <Field label="اسم المحل">
-        <input id="st-name" className={input} value={f.storeName} onChange={(e) => set("storeName", e.target.value)} />
+        <input
+          id="st-name"
+          className={input}
+          value={f.storeName}
+          onChange={(e) => set("storeName", e.target.value)}
+        />
       </Field>
       <Field label="جملة تعريفية">
-        <input id="st-tag" className={input} value={f.tagline} onChange={(e) => set("tagline", e.target.value)} />
+        <input
+          id="st-tag"
+          className={input}
+          value={f.tagline}
+          onChange={(e) => set("tagline", e.target.value)}
+        />
       </Field>
       <Field label="رقم واتساب (دولي بدون +، مثل 970591234567)">
-        <input id="st-wa" dir="ltr" inputMode="numeric" className={`${input} num`} value={f.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} />
+        <input
+          id="st-wa"
+          dir="ltr"
+          inputMode="numeric"
+          className={`${input} num`}
+          value={f.whatsapp}
+          onChange={(e) => set("whatsapp", e.target.value)}
+        />
       </Field>
       <Field label="رقم الهاتف 1">
-        <input id="st-phone" dir="ltr" className={`${input} num`} value={f.phone} onChange={(e) => set("phone", e.target.value)} />
+        <input
+          id="st-phone"
+          dir="ltr"
+          className={`${input} num`}
+          value={f.phone}
+          onChange={(e) => set("phone", e.target.value)}
+        />
       </Field>
       <Field label="رقم الهاتف 2">
-        <input id="st-phone2" dir="ltr" className={`${input} num`} value={f.phone2} onChange={(e) => set("phone2", e.target.value)} />
+        <input
+          id="st-phone2"
+          dir="ltr"
+          className={`${input} num`}
+          value={f.phone2}
+          onChange={(e) => set("phone2", e.target.value)}
+        />
       </Field>
       <Field label="رقم الهاتف 3">
-        <input id="st-phone3" dir="ltr" className={`${input} num`} value={f.phone3} onChange={(e) => set("phone3", e.target.value)} />
+        <input
+          id="st-phone3"
+          dir="ltr"
+          className={`${input} num`}
+          value={f.phone3}
+          onChange={(e) => set("phone3", e.target.value)}
+        />
       </Field>
       <Field label="رابط صفحة فيسبوك">
-        <input id="st-fb" dir="ltr" className={input} value={f.facebook} onChange={(e) => set("facebook", e.target.value)} placeholder="https://facebook.com/..." />
+        <input
+          id="st-fb"
+          dir="ltr"
+          className={input}
+          value={f.facebook}
+          onChange={(e) => set("facebook", e.target.value)}
+          placeholder="https://facebook.com/..."
+        />
       </Field>
       <Field label="رابط حساب إنستغرام">
-        <input id="st-ig" dir="ltr" className={input} value={f.instagram} onChange={(e) => set("instagram", e.target.value)} placeholder="https://instagram.com/..." />
+        <input
+          id="st-ig"
+          dir="ltr"
+          className={input}
+          value={f.instagram}
+          onChange={(e) => set("instagram", e.target.value)}
+          placeholder="https://instagram.com/..."
+        />
       </Field>
       <Field label="ساعات العمل">
-        <input id="st-hours" className={input} value={f.hours} onChange={(e) => set("hours", e.target.value)} />
+        <input
+          id="st-hours"
+          className={input}
+          value={f.hours}
+          onChange={(e) => set("hours", e.target.value)}
+        />
       </Field>
+      <div className="grid gap-2 md:col-span-2">
+        <Field label="نص الشريط المتحرك أعلى الموقع (مثل: التوصيل متاح لجميع المناطق)">
+          <input
+            id="st-ann"
+            className={input}
+            maxLength={140}
+            value={f.announcement}
+            onChange={(e) => set("announcement", e.target.value)}
+          />
+        </Field>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            id="st-ann-on"
+            type="checkbox"
+            checked={f.announcementOn}
+            onChange={(e) => set("announcementOn", e.target.checked)}
+          />
+          إظهار الشريط للزوار{" "}
+          {f.announcementOn && !f.announcement.trim() && (
+            <span className="text-red-700">(اكتب النص أولاً)</span>
+          )}
+        </label>
+      </div>
       {error && <p className="text-sm text-red-700 md:col-span-2">{error}</p>}
       <div className="md:col-span-2">
         <button type="submit" disabled={saving} className={btnPrimary}>
-          {saving ? "جاري الحفظ..." : "حفظ الإعدادات"}
+          {saving ? (
+            <>
+              <Spinner /> جاري الحفظ...
+            </>
+          ) : (
+            "حفظ الإعدادات"
+          )}
         </button>
       </div>
     </form>
@@ -1162,7 +2018,8 @@ function AccountForm({ onDone }: { onDone: () => void }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    if (next.length < 10) return setError("كلمة المرور الجديدة يجب ألا تقل عن 10 أحرف");
+    if (next.length < 10)
+      return setError("كلمة المرور الجديدة يجب ألا تقل عن 10 أحرف");
     if (next !== again) return setError("تأكيد كلمة المرور غير مطابق");
     setSaving(true);
     const r = await api("POST", "/api/admin/password", { current, next });
@@ -1175,22 +2032,58 @@ function AccountForm({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <form onSubmit={submit} className="mt-4 grid max-w-md gap-4 rounded-2xl border border-line bg-white p-5">
+    <form
+      onSubmit={submit}
+      className="mt-4 grid max-w-md gap-4 rounded-2xl border border-line bg-white p-5"
+    >
       <h2 className="font-semibold">تغيير كلمة مرور الأدمن</h2>
       <Field label="كلمة المرور الحالية">
-        <input id="pw-current" type="password" autoComplete="current-password" className={input} value={current} onChange={(e) => setCurrent(e.target.value)} />
+        <input
+          id="pw-current"
+          type="password"
+          autoComplete="current-password"
+          className={input}
+          value={current}
+          onChange={(e) => setCurrent(e.target.value)}
+        />
       </Field>
       <Field label="كلمة المرور الجديدة (10 أحرف على الأقل)">
-        <input id="pw-new" type="password" autoComplete="new-password" className={input} value={next} onChange={(e) => setNext(e.target.value)} />
+        <input
+          id="pw-new"
+          type="password"
+          autoComplete="new-password"
+          className={input}
+          value={next}
+          onChange={(e) => setNext(e.target.value)}
+        />
       </Field>
       <Field label="تأكيد كلمة المرور الجديدة">
-        <input id="pw-again" type="password" autoComplete="new-password" className={input} value={again} onChange={(e) => setAgain(e.target.value)} />
+        <input
+          id="pw-again"
+          type="password"
+          autoComplete="new-password"
+          className={input}
+          value={again}
+          onChange={(e) => setAgain(e.target.value)}
+        />
       </Field>
-      <p className="text-xs text-muted">بعد التغيير تبقى جلستك الحالية، ويُسجَّل خروج أي جلسة أخرى مفتوحة.</p>
+      <p className="text-xs text-muted">
+        بعد التغيير تبقى جلستك الحالية، ويُسجَّل خروج أي جلسة أخرى مفتوحة.
+      </p>
       {error && <p className="text-sm text-red-700">{error}</p>}
       <div>
-        <button type="submit" disabled={saving || !current || !next || !again} className={btnPrimary}>
-          {saving ? "جاري الحفظ..." : "تغيير كلمة المرور"}
+        <button
+          type="submit"
+          disabled={saving || !current || !next || !again}
+          className={btnPrimary}
+        >
+          {saving ? (
+            <>
+              <Spinner /> جاري الحفظ...
+            </>
+          ) : (
+            "تغيير كلمة المرور"
+          )}
         </button>
       </div>
     </form>

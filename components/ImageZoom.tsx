@@ -2,15 +2,25 @@
 
 import { useState } from "react";
 import Placeholder from "./Placeholder";
+import FadeImg from "./FadeImg";
 
 const ZOOM = 2.5; // مقدار التكبير
 const LENS = 100 / ZOOM; // حجم مربع العدسة كنسبة % من عرض الصورة وارتفاعها
 
-const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+const clamp = (n: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, n));
 
 // تكبير الصورة بأسلوب أمازون: مربع (عدسة) يتبع الماوس فوق الصورة،
 // ولوحة مكبّرة تظهر بجانبها تعرض الجزء الذي تحت العدسة.
-export default function ImageZoom({ src, alt, seed }: { src: string; alt: string; seed: string }) {
+export default function ImageZoom({
+  src,
+  alt,
+  seed,
+}: {
+  src: string;
+  alt: string;
+  seed: string;
+}) {
   // الزاوية العلوية للعدسة كنسبة % من الصورة. null = الماوس خارج الصورة
   const [lens, setLens] = useState<{ x: number; y: number } | null>(null);
 
@@ -29,22 +39,30 @@ export default function ImageZoom({ src, alt, seed }: { src: string; alt: string
   // بدون صورة: نعرض الرسمة البديلة بدون تكبير
   if (!src) {
     return (
-      <div className="aspect-[4/5] overflow-hidden rounded-2xl border border-line">
+      <div className="aspect-4/5 overflow-hidden rounded-2xl border border-line">
         <Placeholder seed={seed} label={alt} />
       </div>
     );
   }
 
   return (
-    <div className="relative" onPointerMove={onMove} onPointerLeave={() => setLens(null)}>
-      <div className="relative aspect-[4/5] cursor-crosshair overflow-hidden rounded-2xl border border-line bg-forest-soft">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={alt} className="h-full w-full object-cover" />
+    <div
+      className="relative"
+      onPointerMove={onMove}
+      onPointerLeave={() => setLens(null)}
+    >
+      <div className="relative aspect-4/5 cursor-crosshair overflow-hidden rounded-2xl border border-line bg-forest-soft">
+        <FadeImg src={src} alt={alt} className="h-full w-full object-cover" />
         {lens && (
           <div
             aria-hidden
             className="pointer-events-none absolute border border-ink/30 bg-paper/40"
-            style={{ left: `${lens.x}%`, top: `${lens.y}%`, width: `${LENS}%`, height: `${LENS}%` }}
+            style={{
+              left: `${lens.x}%`,
+              top: `${lens.y}%`,
+              width: `${LENS}%`,
+              height: `${LENS}%`,
+            }}
           />
         )}
       </div>
@@ -53,7 +71,7 @@ export default function ImageZoom({ src, alt, seed }: { src: string; alt: string
       {lens && (
         <div
           aria-hidden
-          className="pointer-events-none absolute right-[calc(100%+1.5rem)] top-0 z-20 hidden aspect-[4/5] w-full overflow-hidden rounded-2xl border border-line bg-white shadow-xl lg:block"
+          className="pointer-events-none absolute right-[calc(100%+1.5rem)] top-0 z-20 hidden aspect-4/5 w-full overflow-hidden rounded-2xl border border-line bg-white shadow-xl lg:block"
         >
           {/* نسخة من الصورة أكبر بـ ZOOM مرة، نزيحها حتى يظهر الجزء الذي تحت العدسة */}
           <div
@@ -70,7 +88,9 @@ export default function ImageZoom({ src, alt, seed }: { src: string; alt: string
         </div>
       )}
 
-      <p className="mt-2 hidden text-center text-xs text-muted lg:block">مرّر المؤشر فوق الصورة للتكبير</p>
+      <p className="mt-2 hidden text-center text-xs text-muted lg:block">
+        مرّر المؤشر فوق الصورة للتكبير
+      </p>
     </div>
   );
 }

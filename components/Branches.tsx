@@ -26,12 +26,17 @@ export default function Branches({ branches }: { branches: Branch[] }) {
     <>
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {branches.map((b) => (
-          <li key={b.id} className="flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-white p-5">
+          <li
+            key={b.id}
+            className="flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-white p-5"
+          >
             <div className="flex items-start gap-3">
               <PinIcon className="mt-1 shrink-0 text-gold" />
               <div className="min-w-0">
                 <h3 className="text-lg font-semibold">{b.name}</h3>
-                {b.details && <p className="mt-0.5 text-sm text-muted">{b.details}</p>}
+                {b.details && (
+                  <p className="mt-0.5 text-sm text-muted">{b.details}</p>
+                )}
               </div>
             </div>
             {b.lat !== null && b.lng !== null && (
@@ -59,7 +64,9 @@ export default function Branches({ branches }: { branches: Branch[] }) {
             <div className="mb-4 flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="text-xl font-bold text-forest">{open.name}</h2>
-                {open.details && <p className="mt-1 text-sm text-muted">{open.details}</p>}
+                {open.details && (
+                  <p className="mt-1 text-sm text-muted">{open.details}</p>
+                )}
               </div>
               <button
                 type="button"

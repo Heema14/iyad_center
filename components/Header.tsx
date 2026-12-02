@@ -12,6 +12,9 @@ import {
 } from "./Icons";
 import type { Settings } from "@/lib/types";
 import { useFavorites } from "@/lib/favorites";
+import Link from "next/link";
+import AnnouncementBar from "./AnnouncementBar";
+import { ThemeToggle } from "./ThemeProvider";
 
 const links = [
   { href: "/", label: "الرئيسية" },
@@ -25,17 +28,17 @@ const links = [
 export default function Header({
   settings,
   hasOffers = false,
+  hasNew = false,
 }: {
   settings: Settings;
   hasOffers?: boolean;
+  hasNew?: boolean; // رابط «وصل حديثاً» يظهر فقط عند وجود موديلات مضافة حديثاً
 }) {
-  const nav = hasOffers
-    ? [
-        ...links.slice(0, 3),
-        { href: "/offers", label: "العروض" },
-        ...links.slice(3),
-      ]
-    : links;
+  const extra = [
+    ...(hasNew ? [{ href: "/new", label: "وصل حديثاً" }] : []),
+    ...(hasOffers ? [{ href: "/offers", label: "العروض" }] : []),
+  ];
+  const nav = [...links.slice(0, 3), ...extra, ...links.slice(3)];
   const [open, setOpen] = useState(false);
   const { ids } = useFavorites();
   const social = [
@@ -60,113 +63,119 @@ export default function Header({
   ].filter((s) => s.show);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-paper/90 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
-        <a
-          href="/"
-          className="flex gap-3 h-14 items-center"
-          aria-label={settings.storeName}
-        >
-          <Image
-            src="/logo.png"
-            alt={settings.storeName}
-            width={512}
-            height={512}
-            priority
-            className="h-14 w-14 object-contain"
-          />
-          <span className="font-display text-xl font-bold leading-none text-forest">
-            {settings.storeName}
-          </span>
-        </a>
-
-        <nav
-          className="hidden items-center gap-6 text-sm md:flex"
-          aria-label="التنقل"
-        >
-          {nav.map((l) => (
-            <a
-              key={l.href}
-              href={l.href}
-              className="text-muted transition hover:text-ink"
-            >
-              {l.label}
-            </a>
-          ))}
-        </nav>
-
-        <div className="flex items-center gap-1">
-          <a
-            href="/favorites"
-            aria-label={ids.length > 0 ? `المفضلة (${ids.length})` : "المفضلة"}
-            className="relative grid h-9 w-9 place-items-center rounded-full text-forest transition hover:bg-forest hover:text-paper"
+    <>
+      <AnnouncementBar settings={settings} />
+      <header className="sticky top-0 z-40 border-b border-line bg-paper/90 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
+          <Link
+            href="/"
+            className="flex gap-3 h-14 items-center"
+            aria-label={settings.storeName}
           >
-            <HeartIcon filled={ids.length > 0} />
-            {ids.length > 0 && (
-              <span className="num absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-red-600 px-1 text-[10px] leading-none text-white">
-                {ids.length}
-              </span>
-            )}
-          </a>
-          <div className="hidden items-center gap-1 md:flex">
-            {social.map(({ href, label, Icon }) => (
-              <a
-                key={label}
-                href={href}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={label}
-                className="grid h-9 w-9 place-items-center rounded-full text-forest transition hover:bg-forest hover:text-paper"
-              >
-                <Icon />
-              </a>
-            ))}
-          </div>
-          <button
-            type="button"
-            className="grid h-10 w-10 place-items-center rounded-full md:hidden"
-            aria-label={open ? "إغلاق القائمة" : "فتح القائمة"}
-            aria-expanded={open}
-            onClick={() => setOpen((v) => !v)}
-          >
-            {open ? <CloseIcon /> : <MenuIcon />}
-          </button>
-        </div>
-      </div>
+            <Image
+              src="/logo.png"
+              alt={settings.storeName}
+              width={512}
+              height={512}
+              priority
+              className="h-14 w-14 object-contain"
+            />
+            <span className="font-display text-xl font-bold leading-none text-forest">
+              {settings.storeName}
+            </span>
+          </Link>
 
-      {open && (
-        <div className="border-t border-line bg-paper md:hidden">
           <nav
-            className="mx-auto flex max-w-6xl flex-col px-4 py-2"
-            aria-label="القائمة"
+            className="hidden items-center gap-6 text-sm md:flex"
+            aria-label="التنقل"
           >
             {nav.map((l) => (
-              <a
+              <Link
                 key={l.href}
                 href={l.href}
-                onClick={() => setOpen(false)}
-                className="border-b border-line py-3 text-base last:border-0"
+                className="text-muted transition hover:text-ink relative NavLinls"
               >
                 {l.label}
-              </a>
+              </Link>
             ))}
-            <div className="flex gap-2 py-3">
+          </nav>
+
+          <div className="flex items-center gap-1">
+            <ThemeToggle />
+            <Link
+              href="/favorites"
+              aria-label={
+                ids.length > 0 ? `المفضلة (${ids.length})` : "المفضلة"
+              }
+              className="relative grid h-9 w-9 place-items-center rounded-full text-forest transition hover:bg-forest hover:text-paper"
+            >
+              <HeartIcon filled={ids.length > 0} />
+              {ids.length > 0 && (
+                <span className="num absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-red-600 px-1 text-[10px] leading-none text-white">
+                  {ids.length}
+                </span>
+              )}
+            </Link>
+            <div className="hidden items-center gap-1 md:flex">
               {social.map(({ href, label, Icon }) => (
-                <a
+                <Link
                   key={label}
                   href={href}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={label}
-                  className="grid h-10 w-10 place-items-center rounded-full bg-forest text-paper"
+                  className="grid h-9 w-9 place-items-center rounded-full text-forest transition hover:bg-forest hover:text-paper"
                 >
                   <Icon />
-                </a>
+                </Link>
               ))}
             </div>
-          </nav>
+            <button
+              type="button"
+              className="grid h-10 w-10 place-items-center rounded-full md:hidden"
+              aria-label={open ? "إغلاق القائمة" : "فتح القائمة"}
+              aria-expanded={open}
+              onClick={() => setOpen((v) => !v)}
+            >
+              {open ? <CloseIcon /> : <MenuIcon />}
+            </button>
+          </div>
         </div>
-      )}
-    </header>
+
+        {open && (
+          <div className="border-t border-line bg-paper md:hidden">
+            <nav
+              className="mx-auto flex max-w-6xl flex-col px-4 py-2"
+              aria-label="القائمة"
+            >
+              {nav.map((l) => (
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  onClick={() => setOpen(false)}
+                  className="border-b border-line py-3 text-base last:border-0"
+                >
+                  {l.label}
+                </Link>
+              ))}
+              <div className="flex gap-2 py-3">
+                {social.map(({ href, label, Icon }) => (
+                  <Link
+                    key={label}
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={label}
+                    className="grid h-10 w-10 place-items-center rounded-full bg-forest text-paper"
+                  >
+                    <Icon />
+                  </Link>
+                ))}
+              </div>
+            </nav>
+          </div>
+        )}
+      </header>
+    </>
   );
 }

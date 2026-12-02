@@ -7,28 +7,79 @@ import Footer from "@/components/Footer";
 import Link from "next/link";
 import Reveal from "@/components/Reveal";
 import OffersBanner from "@/components/OffersBanner";
+import ProductCard from "@/components/ProductCard";
+import { addedNote, recentProducts } from "@/lib/recent";
 
 export const revalidate = 60;
 
 const features = [
-  { title: "موديلات محدّثة كل أسبوع", text: "بنجيب القطع الجديدة أول بأول، وبنعرضها هون قبل ما توصل الرفوف." },
-  { title: "أسعار واضحة", text: "السعر مكتوب بالشيكل على كل قطعة، والتنزيلات بتظهر مع السعر القديم." },
-  { title: "اسأل واطلب من البيت", text: "اضغط على واتساب بجانب أي موديل وبنرد عليك بالمقاسات والألوان المتوفرة." },
+  {
+    title: "موديلات محدّثة كل أسبوع",
+    text: "بنجيب القطع الجديدة أول بأول، وبنعرضها هون قبل ما توصل الرفوف.",
+  },
+  {
+    title: "أسعار واضحة",
+    text: "السعر مكتوب بالشيكل على كل قطعة، والتنزيلات بتظهر مع السعر القديم.",
+  },
+  {
+    title: "اسأل واطلب من البيت",
+    text: "اضغط على واتساب بجانب أي موديل وبنرد عليك بالمقاسات والألوان المتوفرة.",
+  },
 ];
 
 export default async function Home() {
   const db = await getData();
   const { settings, categories, products, slides } = db;
 
+  const now = Date.now();
+  const recent = recentProducts(products, now);
+  const catName = Object.fromEntries(categories.map((c) => [c.id, c.name]));
+
   const counts: Record<string, number> = {};
-  for (const p of products) counts[p.categoryId] = (counts[p.categoryId] ?? 0) + 1;
+  for (const p of products)
+    counts[p.categoryId] = (counts[p.categoryId] ?? 0) + 1;
 
   return (
     <>
-      <Header settings={settings} hasOffers={db.offers.length > 0} />
+      <Header
+        settings={settings}
+        hasOffers={db.offers.length > 0}
+        hasNew={recent.length > 0}
+      />
       <main>
         <HeroSlider slides={slides} />
         <OffersBanner offers={db.offers} />
+
+        {recent.length > 0 && (
+          <section id="new" className="mx-auto max-w-6xl px-4 pt-14">
+            <Reveal>
+              <div className="mb-6 flex flex-wrap items-end justify-between gap-2">
+                <h2 className="text-3xl font-bold text-forest">وصل حديثاً</h2>
+                <Link
+                  href="/new"
+                  className="text-sm text-forest underline underline-offset-4"
+                >
+                  {recent.length > 4
+                    ? `عرض كل الجديد (${recent.length})`
+                    : "صفحة الجديد"}
+                </Link>
+              </div>
+            </Reveal>
+            <ul className="grid grid-cols-2 gap-3 md:gap-5 lg:grid-cols-4">
+              {recent.slice(0, 4).map((p, i) => (
+                <ProductCard
+                  key={p.id}
+                  p={p}
+                  i={i}
+                  categoryName={catName[p.categoryId] ?? ""}
+                  branches={db.branches}
+                  whatsapp={settings.whatsapp}
+                  note={addedNote(p.createdAt, now)}
+                />
+              ))}
+            </ul>
+          </section>
+        )}
 
         <section id="categories" className="mx-auto max-w-6xl px-4 py-14">
           <Reveal>

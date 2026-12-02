@@ -27,7 +27,9 @@ export default function CategoryTiles({
           className="group flex min-w-0 items-center justify-between gap-2 rounded-2xl border border-line bg-white px-4 py-5 text-start transition hover:border-forest hover:bg-forest hover:text-paper"
         >
           <span className="min-w-0">
-            <span className="block truncate font-display text-lg font-semibold">{c.name}</span>
+            <span className="block truncate font-display text-lg font-semibold">
+              {c.name}
+            </span>
             <span className="num block text-xs text-muted transition group-hover:text-paper/70">
               {counts[c.id] ?? 0} موديل
             </span>

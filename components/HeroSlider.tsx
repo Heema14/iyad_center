@@ -1,10 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Slide, SlideTheme } from "@/lib/types";
+import type { CSSProperties } from "react";
+import type { Slide } from "@/lib/types";
 import { ArrowIcon, ChevronIcon } from "./Icons";
+import { fgOf, hexOf, isLegacy } from "@/lib/slideColor";
 
-const themes: Record<SlideTheme, { bg: string; text: string; btn: string; ring: string; tag: string }> = {
+const themes: Record<
+  string,
+  { bg: string; text: string; btn: string; ring: string; tag: string }
+> = {
   forest: {
     bg: "bg-forest",
     text: "text-paper",
@@ -27,6 +32,28 @@ const themes: Record<SlideTheme, { bg: string; text: string; btn: string; ring: 
     tag: "bg-ink/10 text-ink",
   },
 };
+
+// لون مخصص (رمز hex): نستخدم أنماط inline لأن Tailwind لا يعرف اللون مسبقاً.
+// الكتابة داكنة أو فاتحة تلقائياً بحسب سطوع الخلفية
+function look(theme: string) {
+  if (isLegacy(theme)) return { ...themes[theme], style: {} as Record<string, CSSProperties> };
+  const bg = hexOf(theme);
+  const fg = fgOf(theme);
+  const mix = (p: number) => `color-mix(in srgb, ${fg} ${p}%, transparent)`;
+  return {
+    bg: "",
+    text: "",
+    btn: "hover:opacity-90",
+    ring: "",
+    tag: "",
+    style: {
+      slide: { backgroundColor: bg, color: fg },
+      ring: { borderColor: mix(25) },
+      tag: { backgroundColor: mix(12), color: fg },
+      btn: { backgroundColor: fg, color: bg },
+    } as Record<string, CSSProperties>,
+  };
+}
 
 export default function HeroSlider({ slides }: { slides: Slide[] }) {
   const [i, setI] = useState(0);
@@ -58,9 +85,9 @@ export default function HeroSlider({ slides }: { slides: Slide[] }) {
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
-      <div className="relative h-[27rem] md:h-[32rem]">
+      <div className="relative h-108 md:h-128">
         {slides.map((s, idx) => {
-          const t = themes[s.theme] ?? themes.forest;
+          const t = look(s.theme);
           const active = idx === i;
           return (
             <div
@@ -69,17 +96,22 @@ export default function HeroSlider({ slides }: { slides: Slide[] }) {
               aria-roledescription="slide"
               aria-label={`${idx + 1} من ${count}`}
               aria-hidden={!active}
+              style={t.style.slide}
               className={`absolute inset-0 ${t.bg} ${t.text} transition-opacity duration-700 ${
                 active ? "opacity-100" : "pointer-events-none opacity-0"
               }`}
             >
               {/* زخرفة: حلقات متداخلة على طرف الشريحة */}
-              <div aria-hidden className="pointer-events-none absolute -left-24 top-1/2 -translate-y-1/2">
+              <div
+                aria-hidden
+                className="pointer-events-none absolute -left-24 top-1/2 -translate-y-1/2"
+              >
                 {[0, 1, 2, 3].map((r) => (
                   <div
                     key={r}
                     className={`absolute rounded-full border ${t.ring}`}
                     style={{
+                      ...t.style.ring,
                       width: 260 + r * 110,
                       height: 260 + r * 110,
                       top: -(130 + r * 55),
@@ -90,13 +122,21 @@ export default function HeroSlider({ slides }: { slides: Slide[] }) {
               </div>
 
               <div className="relative mx-auto flex h-full max-w-6xl flex-col justify-center px-4 pb-14">
-                <span className={`mb-5 w-fit rounded-full px-3 py-1 text-xs font-medium ${t.tag}`}>
+                <span
+                  style={t.style.tag}
+                  className={`mb-5 w-fit rounded-full px-3 py-1 text-xs font-medium ${t.tag}`}
+                >
                   {s.tag}
                 </span>
-                <h2 className="max-w-2xl text-4xl font-bold leading-tight md:text-6xl">{s.title}</h2>
-                <p className="mt-4 max-w-lg text-base opacity-85 md:text-lg">{s.subtitle}</p>
+                <h2 className="max-w-2xl text-4xl font-bold leading-tight md:text-6xl">
+                  {s.title}
+                </h2>
+                <p className="mt-4 max-w-lg text-base opacity-85 md:text-lg">
+                  {s.subtitle}
+                </p>
                 <a
                   href={s.target}
+                  style={t.style.btn}
                   className={`mt-8 inline-flex w-fit items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold transition ${t.btn}`}
                 >
                   {s.cta}
@@ -118,9 +158,10 @@ export default function HeroSlider({ slides }: { slides: Slide[] }) {
                 aria-label={`الشريحة ${idx + 1}`}
                 aria-current={idx === i}
                 onClick={() => setI(idx)}
-                className={`h-2 rounded-full bg-current opacity-80 transition-all ${
+                className={`h-2 rounded-full bg-current opacity-80 transition-all cursor-pointer ${
                   idx === i ? "w-8" : "w-2 opacity-35"
-                } ${themes[slides[i].theme]?.text ?? ""}`}
+                }`}
+                style={{ color: fgOf(slides[i].theme) }}
               />
             ))}
           </div>
@@ -128,8 +169,10 @@ export default function HeroSlider({ slides }: { slides: Slide[] }) {
             type="button"
             aria-label="الشريحة التالية"
             onClick={() => go(i + 1)}
-            className="absolute left-3 top-1/2 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-paper/15 text-current backdrop-blur transition hover:bg-paper/30 md:grid"
-            style={{ color: slides[i].theme === "gold" ? "#11181f" : "#f5f6f4" }}
+            className="absolute left-3 top-1/2 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-paper/15 text-current backdrop-blur transition hover:bg-paper/30 md:grid cursor-pointer"
+            style={{
+              color: fgOf(slides[i].theme),
+            }}
           >
             <ChevronIcon className="rotate-180" />
           </button>
@@ -137,8 +180,10 @@ export default function HeroSlider({ slides }: { slides: Slide[] }) {
             type="button"
             aria-label="الشريحة السابقة"
             onClick={() => go(i - 1)}
-            className="absolute right-3 top-1/2 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-paper/15 text-current backdrop-blur transition hover:bg-paper/30 md:grid"
-            style={{ color: slides[i].theme === "gold" ? "#11181f" : "#f5f6f4" }}
+            className="absolute right-3 top-1/2 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-paper/15 text-current backdrop-blur transition hover:bg-paper/30 md:grid cursor-pointer"
+            style={{
+              color: fgOf(slides[i].theme),
+            }}
           >
             <ChevronIcon />
           </button>

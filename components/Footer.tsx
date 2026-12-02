@@ -25,6 +25,12 @@ export default function Footer({ settings }: { settings: Settings }) {
           <Link href="/about" className="hover:text-ink">
             من نحن
           </Link>
+          <Link href="/policy" className="hover:text-ink">
+            سياسة التبديل
+          </Link>
+          <Link href="/faq" className="hover:text-ink">
+            الأسئلة الشائعة
+          </Link>
           <Link href="/contact" className="hover:text-ink">
             تواصل معنا
           </Link>

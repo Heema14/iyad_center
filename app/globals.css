@@ -9,8 +9,12 @@
   --color-gold: #c79a3b;
   --color-line: #dde1de;
   --color-muted: #5d6a66;
-  --font-display: "Alexandria", -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, sans-serif;
-  --font-sans: "IBM Plex Sans Arabic", -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, sans-serif;
+  --font-display:
+    "Alexandria", -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma,
+    sans-serif;
+  --font-sans:
+    "IBM Plex Sans Arabic", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Tahoma, sans-serif;
 }
 
 html {
@@ -28,12 +32,96 @@ html.lenis body {
 .lenis.lenis-stopped {
   overflow: hidden;
 }
+/* نافذة مفتوحة: الصفحة الخلفية لا تتحرك. المحجوز للشريط الجانبي يمنع قفزة العرض */
+html {
+  scrollbar-gutter: stable;
+}
+html.scroll-locked {
+  overflow: hidden;
+}
+/* التمرير داخل النافذة لا "يتسرب" للصفحة عند الوصول لنهايته */
+.modal-scroll {
+  overscroll-behavior: contain;
+}
 
 body {
   background: var(--color-paper);
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --color-line: #34443e;
+  --color-muted: #a7b6af;
+}
+
+html[data-theme="dark"] body {
+  background: #101714;
+  color: #e6eeea;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+html[data-theme="dark"] .bg-paper,
+html[data-theme="dark"] [class~="bg-paper/90"] {
+  background-color: #101714 !important;
+}
+
+html[data-theme="dark"] [class~="bg-paper/90"] {
+  background-color: rgb(16 23 20 / 90%) !important;
+}
+
+html[data-theme="dark"] .bg-white,
+html[data-theme="dark"] [class~="bg-white/90"] {
+  background-color: #1a2420 !important;
+}
+
+html[data-theme="dark"] .bg-forest-soft {
+  background-color: #293d36 !important;
+}
+
+html[data-theme="dark"] .text-ink {
+  color: #e6eeea !important;
+}
+
+html[data-theme="dark"] .text-forest {
+  color: #a4d0c0 !important;
+}
+
+html[data-theme="dark"] .bg-forest {
+  background-color: #28564a !important;
+}
+
+html[data-theme="dark"] .border-forest {
+  border-color: #5b9984 !important;
+}
+
+html[data-theme="dark"] .hover\:bg-forest:hover {
+  background-color: #28564a !important;
+}
+
+html[data-theme="dark"] .bg-gold.text-ink {
+  color: #211a0d !important;
+}
+
+html[data-theme="dark"] .bg-red-50 {
+  background-color: #3a2020 !important;
+}
+
+html[data-theme="dark"] .text-red-700,
+html[data-theme="dark"] .text-red-800 {
+  color: #ffaaa3 !important;
+}
+
+html[data-theme="dark"] .border-red-200 {
+  border-color: #704442 !important;
+}
+
+html[data-theme="dark"] input,
+html[data-theme="dark"] textarea,
+html[data-theme="dark"] select {
+  color-scheme: dark;
 }
 
 h1,
@@ -57,5 +145,103 @@ h3,
   * {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+}
+
+.NavLinls::before {
+  content: "";
+  position: absolute;
+  width: 0;
+  height: 2px;
+  bottom: -4px;
+  right: 0;
+  transition: all 100ms;
+  border-radius: 50px;
+  background-color: #888;
+}
+
+.NavLinls:hover::before {
+  content: "";
+  width: 100%;
+}
+
+/* الشريط المتحرك أعلى الموقع. المسار صفّان متطابقان، وننقله نصف عرضه فتتكرر الحركة بلا قفزة */
+@keyframes marquee {
+  to {
+    transform: translateX(50%);
+  }
+}
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee 40s linear infinite;
+}
+.marquee:hover .marquee-track {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    width: auto;
+    animation: none;
+    justify-content: center;
+  }
+  .marquee-track > :nth-child(n + 2),
+  .marquee-group > :nth-child(n + 2) {
+    display: none;
+  }
+}
+
+/* ===== مؤشرات التحميل ===== */
+/* هيكل رمادي متحرك (skeleton) مكان المحتوى لحين وصوله */
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--color-forest-soft) 25%,
+    #f3f6f4 50%,
+    var(--color-forest-soft) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+  border-radius: 0.75rem;
+}
+/* دائرة التحميل الصغيرة داخل الأزرار */
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spinner {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 9999px;
+  animation: spin 0.7s linear infinite;
+}
+/* الصورة تظهر تدريجياً بعد اكتمال تحميلها */
+.img-fade {
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.img-fade[data-loaded="true"] {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  .spinner {
+    animation-duration: 3s; /* أبطأ بكثير بدل الإيقاف، لتبقى الدلالة على التحميل */
+  }
+  .skeleton {
+    animation: none;
+  }
+  .img-fade {
+    transition: none;
   }
 }

@@ -53,7 +53,8 @@ export type Product = {
   createdAt: number;
 };
 
-export type SlideTheme = "forest" | "ink" | "gold";
+// اسم قديم (forest | ink | gold) أو رمز لون مثل #7a1f3d. انظر lib/slideColor.ts
+export type SlideTheme = string;
 
 export type Slide = {
   id: string;
@@ -101,6 +102,8 @@ export type Settings = {
   facebook: string;
   instagram: string;
   hours: string;
+  announcement: string; // نص الشريط المتحرك أعلى الموقع
+  announcementOn: boolean; // إظهار الشريط للزوار
 };
 
 export type DB = {

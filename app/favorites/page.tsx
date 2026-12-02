@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getData } from "@/lib/db";
+import { hasRecent } from "@/lib/recent";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import Reveal from "@/components/Reveal";
@@ -13,7 +14,7 @@ export default async function FavoritesPage() {
   const { settings, offers, products, categories, branches } = await getData();
   return (
     <>
-      <Header settings={settings} hasOffers={offers.length > 0} />
+      <Header settings={settings} hasOffers={offers.length > 0} hasNew={hasRecent(products)} />
       <main className="mx-auto max-w-6xl px-4 py-10 md:py-14">
         <Reveal>
           <h1 className="text-4xl font-bold text-forest">المفضلة</h1>

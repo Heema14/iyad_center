@@ -85,7 +85,10 @@ export const CloseIcon = (p: P) => (
   </svg>
 );
 
-export const HeartIcon = ({ filled = false, ...p }: P & { filled?: boolean }) => (
+export const HeartIcon = ({
+  filled = false,
+  ...p
+}: P & { filled?: boolean }) => (
   <svg {...base({ ...p, fill: filled ? "currentColor" : "none" })}>
     <path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8.2 3.2 5 6.4 5c2 0 3.3 1.1 4.2 2.4h.8C12.3 6.1 13.6 5 15.6 5c3.2 0 4.9 3.2 3.7 6.3-1.8 4.6-7.3 9.2-7.3 9.2Z" />
   </svg>

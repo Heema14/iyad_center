@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useScrollLock } from "@/lib/useScrollLock";
 import type { Product } from "@/lib/types";
 import Placeholder from "./Placeholder";
 import { ShareIcon, WhatsAppIcon } from "./Icons";
@@ -28,6 +29,7 @@ export default function ShareButton({
   const [canShare, setCanShare] = useState(false);
   const [msg, setMsg] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
+  useScrollLock(open);
 
   useEffect(() => {
     const d = dialog.current;
@@ -38,7 +40,9 @@ export default function ShareButton({
 
   function show() {
     setOrigin(window.location.origin); // نقرأه عند الضغط فقط (لا نلمس window أثناء العرض على الخادم)
-    setCanShare(typeof navigator !== "undefined" && typeof navigator.share === "function");
+    setCanShare(
+      typeof navigator !== "undefined" && typeof navigator.share === "function",
+    );
     setMsg("");
     setOpen(true);
   }
@@ -71,15 +75,18 @@ export default function ShareButton({
     }
   }
 
-  const discount = product.oldPrice ? Math.round((1 - product.price / product.oldPrice) * 100) : 0;
-  const chip = "rounded-full bg-forest-soft px-3 py-1 text-xs font-medium text-forest";
+  const discount = product.oldPrice
+    ? Math.round((1 - product.price / product.oldPrice) * 100)
+    : 0;
+  const chip =
+    "rounded-full bg-forest-soft px-3 py-1 text-xs font-medium text-forest";
 
   return (
     <>
       <button
         type="button"
         onClick={show}
-        className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-5 py-3 text-sm transition hover:border-forest"
+        className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-5 py-3 text-sm transition hover:border-forest cursor-pointer"
       >
         <ShareIcon className="h-5 w-5" />
         مشاركة
@@ -90,7 +97,8 @@ export default function ShareButton({
         onClose={() => setOpen(false)}
         onClick={(e) => e.target === dialog.current && setOpen(false)}
         aria-label="مشاركة الموديل"
-        className="m-auto max-h-[92vh] w-[min(92vw,26rem)] overflow-y-auto rounded-2xl p-0 backdrop:bg-ink/60"
+        data-lenis-prevent
+        className="modal-scroll m-auto max-h-[92vh] w-[min(92vw,26rem)] overflow-y-auto rounded-2xl p-0 backdrop:bg-ink/60"
       >
         {open && (
           <div className="p-4">
@@ -107,10 +115,18 @@ export default function ShareButton({
             </div>
 
             <div className="overflow-hidden rounded-xl border border-line">
-              <div className="aspect-[4/5] max-h-72 w-full bg-forest-soft">
+              <div className="aspect-4/5 max-h-72 w-full bg-forest-soft">
                 {src ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={src} alt={colorName ? `${product.name} - ${colorName}` : product.name} className="h-full w-full object-cover" />
+                  <img
+                    src={src}
+                    alt={
+                      colorName
+                        ? `${product.name} - ${colorName}`
+                        : product.name
+                    }
+                    className="h-full w-full object-cover"
+                  />
                 ) : (
                   <Placeholder seed={product.id} label={product.name} />
                 )}
@@ -118,16 +134,34 @@ export default function ShareButton({
               <div className="space-y-2 p-3">
                 <h3 className="font-semibold leading-snug">{product.name}</h3>
                 <div className="flex flex-wrap gap-1.5">
-                  {colorName && <span className={chip}>اللون: {colorName}</span>}
+                  {colorName && (
+                    <span className={chip}>اللون: {colorName}</span>
+                  )}
                   {size && <span className={chip}>المقاس: {size}</span>}
-                  {branchName && <span className={chip}>الفرع: {branchName}</span>}
+                  {branchName && (
+                    <span className={chip}>الفرع: {branchName}</span>
+                  )}
                 </div>
                 <div className="num flex flex-wrap items-baseline gap-2">
-                  <span className="text-xl font-bold text-forest">{fmt(product.price)}</span>
-                  {product.oldPrice && <span className="text-sm text-muted line-through">{fmt(product.oldPrice)}</span>}
-                  {discount > 0 && <span className="rounded-full bg-gold px-2 py-0.5 text-xs font-semibold text-ink">خصم {discount}%</span>}
+                  <span className="text-xl font-bold text-forest">
+                    {fmt(product.price)}
+                  </span>
+                  {product.oldPrice && (
+                    <span className="text-sm text-muted line-through">
+                      {fmt(product.oldPrice)}
+                    </span>
+                  )}
+                  {discount > 0 && (
+                    <span className="rounded-full bg-gold px-2 py-0.5 text-xs font-semibold text-ink">
+                      خصم {discount}%
+                    </span>
+                  )}
                 </div>
-                {product.description && <p className="line-clamp-2 text-sm text-ink/70">{product.description}</p>}
+                {product.description && (
+                  <p className="line-clamp-2 text-sm text-ink/70">
+                    {product.description}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -160,11 +194,19 @@ export default function ShareButton({
                   aria-label="رابط الموديل"
                   className="min-w-0 flex-1 rounded-xl border border-line bg-paper px-3 py-2 text-xs"
                 />
-                <button type="button" onClick={copy} className="shrink-0 rounded-xl border border-line bg-white px-4 py-2 text-sm hover:border-forest">
+                <button
+                  type="button"
+                  onClick={copy}
+                  className="shrink-0 rounded-xl border border-line bg-white px-4 py-2 text-sm hover:border-forest"
+                >
                   نسخ
                 </button>
               </div>
-              <p role="status" aria-live="polite" className="min-h-4 text-xs text-forest">
+              <p
+                role="status"
+                aria-live="polite"
+                className="min-h-4 text-xs text-forest"
+              >
                 {msg}
               </p>
             </div>

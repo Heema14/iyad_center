@@ -26,8 +26,13 @@ export default function FavoritesList({
     return (
       <div className="mt-10 rounded-2xl border border-dashed border-line bg-white px-6 py-14 text-center">
         <p className="font-display text-xl">ما عندك موديلات محفوظة بعد</p>
-        <p className="mt-2 text-sm text-muted">اضغطي على القلب في أي موديل يعجبك لتجديه هنا لاحقاً.</p>
-        <Link href="/#products" className="mt-5 inline-flex rounded-full bg-forest px-5 py-2 text-sm text-paper">
+        <p className="mt-2 text-sm text-muted">
+          اضغطي على القلب في أي موديل يعجبك لتجديه هنا لاحقاً.
+        </p>
+        <Link
+          href="/#products"
+          className="mt-5 inline-flex rounded-full bg-forest px-5 py-2 text-sm text-paper"
+        >
           تصفّحي الموديلات
         </Link>
       </div>
@@ -37,7 +42,14 @@ export default function FavoritesList({
   return (
     <ul className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 lg:grid-cols-4">
       {items.map((p, i) => (
-        <ProductCard key={p.id} p={p} i={i} categoryName={categories[p.categoryId] ?? ""} branches={branches} whatsapp={whatsapp} />
+        <ProductCard
+          key={p.id}
+          p={p}
+          i={i}
+          categoryName={categories[p.categoryId] ?? ""}
+          branches={branches}
+          whatsapp={whatsapp}
+        />
       ))}
     </ul>
   );

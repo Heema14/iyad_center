@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SEASONS, type Season } from "@/lib/types";
 import type { Branch, Category, Product } from "@/lib/types";
 import ProductCard from "./ProductCard";
@@ -8,6 +8,8 @@ import { SearchIcon } from "./Icons";
 import { CATEGORY_EVENT } from "./CategoryTiles";
 
 type Sort = "new" | "asc" | "desc";
+const STORE_KEY = "iag_catalog";
+const INITIAL_PRODUCT_COUNT = 8;
 
 const presets = [
   { label: "الكل", min: "", max: "" },
@@ -33,6 +35,44 @@ export default function Catalog({
   const [max, setMax] = useState("");
   const [sort, setSort] = useState<Sort>("new");
   const [season, setSeason] = useState<Season>("all");
+  const [visibleProductCount, setVisibleProductCount] = useState(
+    INITIAL_PRODUCT_COUNT,
+  );
+
+  // نتذكر آخر تصنيف وموسم وسعر وترتيب في الجلسة، فترجع العميلة من صفحة الموديل إلى نفس العرض
+  const restored = useRef(false);
+  useEffect(() => {
+    try {
+      const v = JSON.parse(sessionStorage.getItem(STORE_KEY) || "null");
+      if (v && typeof v === "object") {
+        if (
+          typeof v.cat === "string" &&
+          (v.cat === "all" || categories.some((c) => c.id === v.cat))
+        )
+          setCat(v.cat);
+        if (SEASONS.some((s) => s.id === v.season)) setSeason(v.season);
+        if (["new", "asc", "desc"].includes(v.sort)) setSort(v.sort);
+        if (typeof v.min === "string" && /^\d{0,7}$/.test(v.min)) setMin(v.min);
+        if (typeof v.max === "string" && /^\d{0,7}$/.test(v.max)) setMax(v.max);
+        if (typeof v.q === "string") setQ(v.q.slice(0, 80));
+      }
+    } catch {
+      /* التخزين ممنوع أو تالف: نبدأ بلا فلاتر */
+    }
+    restored.current = true;
+  }, [categories]);
+
+  useEffect(() => {
+    if (!restored.current) return; // لا نكتب القيم الافتراضية قبل أن نقرأ المحفوظة
+    try {
+      sessionStorage.setItem(
+        STORE_KEY,
+        JSON.stringify({ cat, season, sort, min, max, q }),
+      );
+    } catch {
+      /* لا شيء */
+    }
+  }, [cat, season, sort, min, max, q]);
 
   useEffect(() => {
     const onPick = (e: Event) => setCat((e as CustomEvent<string>).detail);
@@ -42,7 +82,7 @@ export default function Catalog({
 
   const catName = useMemo(
     () => Object.fromEntries(categories.map((c) => [c.id, c.name])),
-    [categories]
+    [categories],
   );
 
   const list = useMemo(() => {
@@ -59,7 +99,7 @@ export default function Catalog({
         (term === "" ||
           p.name.toLowerCase().includes(term) ||
           p.description.toLowerCase().includes(term) ||
-          (catName[p.categoryId] ?? "").includes(term))
+          (catName[p.categoryId] ?? "").includes(term)),
     );
     if (sort === "asc") out.sort((a, b) => a.price - b.price);
     else if (sort === "desc") out.sort((a, b) => b.price - a.price);
@@ -67,7 +107,14 @@ export default function Catalog({
     return out;
   }, [products, q, cat, season, min, max, sort, catName]);
 
-  const filtered = q !== "" || cat !== "all" || season !== "all" || min !== "" || max !== "";
+  useEffect(() => {
+    setVisibleProductCount(INITIAL_PRODUCT_COUNT);
+  }, [list]);
+
+  const visibleProducts = list.slice(0, visibleProductCount);
+
+  const filtered =
+    q !== "" || cat !== "all" || season !== "all" || min !== "" || max !== "";
   const reset = () => {
     setQ("");
     setCat("all");
@@ -143,26 +190,52 @@ export default function Catalog({
         </label>
       </div>
 
-      <div className="mt-4 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="التصنيف">
-        <button type="button" className={chip(cat === "all")} onClick={() => setCat("all")}>
+      <div
+        className="mt-4 flex gap-2 overflow-x-auto pb-1"
+        role="group"
+        aria-label="التصنيف"
+      >
+        <button
+          type="button"
+          className={chip(cat === "all")}
+          onClick={() => setCat("all")}
+        >
           الكل
         </button>
         {categories.map((c) => (
-          <button key={c.id} type="button" className={chip(cat === c.id)} onClick={() => setCat(c.id)}>
+          <button
+            key={c.id}
+            type="button"
+            className={chip(cat === c.id)}
+            onClick={() => setCat(c.id)}
+          >
             {c.name}
           </button>
         ))}
       </div>
 
-      <div className="mt-2 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="الموسم">
+      <div
+        className="mt-2 flex gap-2 overflow-x-auto pb-1"
+        role="group"
+        aria-label="الموسم"
+      >
         {SEASONS.map((s) => (
-          <button key={s.id} type="button" className={chip(season === s.id)} onClick={() => setSeason(s.id)}>
+          <button
+            key={s.id}
+            type="button"
+            className={chip(season === s.id)}
+            onClick={() => setSeason(s.id)}
+          >
             {s.label}
           </button>
         ))}
       </div>
 
-      <div className="mt-2 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="نطاق السعر">
+      <div
+        className="mt-2 flex gap-2 overflow-x-auto pb-1"
+        role="group"
+        aria-label="نطاق السعر"
+      >
         {presets.map((p) => (
           <button
             key={p.label}
@@ -181,7 +254,11 @@ export default function Catalog({
       <p className="num mt-5 text-sm text-muted" aria-live="polite">
         {list.length} موديل
         {filtered && (
-          <button type="button" onClick={reset} className="ms-3 text-forest underline underline-offset-4">
+          <button
+            type="button"
+            onClick={reset}
+            className="ms-3 text-forest underline underline-offset-4"
+          >
             مسح الفلاتر
           </button>
         )}
@@ -190,7 +267,9 @@ export default function Catalog({
       {list.length === 0 ? (
         <div className="mt-6 rounded-2xl border border-dashed border-line bg-white px-6 py-14 text-center">
           <p className="font-display text-xl">ما في موديلات بهذه المواصفات</p>
-          <p className="mt-2 text-sm text-muted">جرّب كلمة بحث ثانية أو وسّع نطاق السعر.</p>
+          <p className="mt-2 text-sm text-muted">
+            جرّب كلمة بحث ثانية أو وسّع نطاق السعر.
+          </p>
           <button
             type="button"
             onClick={reset}
@@ -201,7 +280,7 @@ export default function Catalog({
         </div>
       ) : (
         <ul className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 lg:grid-cols-4">
-          {list.map((p, i) => (
+          {visibleProducts.map((p, i) => (
             <ProductCard
               key={p.id}
               p={p}
@@ -212,6 +291,28 @@ export default function Catalog({
             />
           ))}
         </ul>
+      )}
+
+      {list.length > INITIAL_PRODUCT_COUNT && (
+        <div className="mt-8 flex justify-center">
+          <button
+            type="button"
+            aria-expanded={visibleProductCount >= list.length}
+            onClick={() =>
+              setVisibleProductCount((count) =>
+                count >= list.length
+                  ? Math.max(
+                      INITIAL_PRODUCT_COUNT,
+                      count - INITIAL_PRODUCT_COUNT,
+                    )
+                  : Math.min(list.length, count + INITIAL_PRODUCT_COUNT),
+              )
+            }
+            className="rounded-full border border-forest px-6 py-3 text-sm font-semibold text-forest transition hover:bg-forest hover:text-paper cursor-pointer hover:scale-110"
+          >
+            {visibleProductCount >= list.length ? "عرض أقل" : "عرض المزيد"}
+          </button>
+        </div>
       )}
     </div>
   );

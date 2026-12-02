@@ -1,5 +1,6 @@
 import { SEASONS } from "./types";
 import { fromGazaDate } from "./offers";
+import { isValidTheme } from "./slideColor";
 import type { Branch, Offer, Category, InventoryRow, Product, ProductColor, Season, Settings, Slide, SlideTheme } from "./types";
 
 type Body = Record<string, unknown>;
@@ -113,12 +114,11 @@ export function cleanCategory(b: Body): Result<Omit<Category, "id">> {
   return { ok: true, value: { name } };
 }
 
-const THEMES: SlideTheme[] = ["forest", "ink", "gold"];
 
 export function cleanSlide(b: Body): Result<Omit<Slide, "id">> {
   const title = str(b.title, 90);
   if (!title) return { ok: false, error: "عنوان الشريحة مطلوب" };
-  const theme = THEMES.includes(b.theme as SlideTheme) ? (b.theme as SlideTheme) : "forest";
+  const theme: SlideTheme = isValidTheme(b.theme) ? (b.theme as string).toLowerCase() : "forest";
   const target = str(b.target, 80) || "#products";
   if (!/^(#[\w-]*|https?:\/\/.+)$/.test(target))
     return { ok: false, error: "رابط الزر يبدأ بـ # أو https://" };
@@ -201,6 +201,8 @@ export function cleanSettings(b: Body): Result<Settings> {
       facebook,
       instagram,
       hours: str(b.hours, 120),
+      announcement: str(b.announcement, 140),
+      announcementOn: b.announcementOn === true,
     },
   };
 }

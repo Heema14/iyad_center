@@ -2,12 +2,16 @@ import type { Metadata } from "next";
 import "./globals.css";
 import SmoothScroll from "@/components/SmoothScroll";
 import ScrollTop from "@/components/ScrollTop";
+import NavProgress from "@/components/NavProgress";
+import ThemeProvider from "@/components/ThemeProvider";
 
 // عنوان الموقع الكامل: ضروري ليصير رابط صورة المعاينة مطلقاً. ضع NEXT_PUBLIC_SITE_URL في Vercel
 function siteUrl(): URL {
   const raw =
     process.env.NEXT_PUBLIC_SITE_URL ||
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : "http://localhost:3000");
   try {
     return new URL(raw);
   } catch {
@@ -37,8 +41,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="ar" dir="rtl">
+    <html lang="ar" dir="rtl" suppressHydrationWarning>
       <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{var t=localStorage.getItem('iyad-center-theme');document.documentElement.dataset.theme=t==='dark'||t==='light'?t:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}`,
+          }}
+        />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           rel="preconnect"
@@ -51,9 +60,12 @@ export default function RootLayout({
         />
       </head>
       <body>
-        <SmoothScroll />
-        {children}
-        <ScrollTop />
+        <ThemeProvider>
+          <SmoothScroll />
+          <NavProgress />
+          {children}
+          <ScrollTop />
+        </ThemeProvider>
       </body>
     </html>
   );

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getData } from "@/lib/db";
+import { hasRecent } from "@/lib/recent";
 import { endsIn, gazaDate } from "@/lib/offers";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -16,7 +17,7 @@ export default async function OffersPage() {
 
   return (
     <>
-      <Header settings={settings} hasOffers={offers.length > 0} />
+      <Header settings={settings} hasOffers={offers.length > 0} hasNew={hasRecent(products)} />
       <main className="mx-auto max-w-6xl px-4 py-10 md:py-14">
         <Reveal>
           <h1 className="text-4xl font-bold text-forest">العروض والخصومات</h1>

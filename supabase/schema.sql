@@ -48,10 +48,23 @@ create table if not exists slide (
   subtitle   text not null default '',
   cta        text not null default 'تصفّح',
   target     text not null default '#products',
-  theme      text not null default 'forest' check (theme in ('forest', 'ink', 'gold')),
+  theme      text not null default 'forest', -- forest | ink | gold أو رمز لون مثل #7a1f3d
   position   int  not null default 0,
   created_at timestamptz not null default now()
 );
+
+-- ألوان الشرائح: لم يعد اللون محصوراً بـ forest / ink / gold، بل يقبل أيضاً رمز لون مثل #7a1f3d.
+-- نحذف قيد الفحص القديم على عمود theme. التحقق من القيمة يتم في الخادم (lib/validate.ts).
+do $$
+declare c text;
+begin
+  for c in
+    select conname from pg_constraint
+    where conrelid = 'slide'::regclass and contype = 'c' and pg_get_constraintdef(oid) ilike '%theme%'
+  loop
+    execute format('alter table slide drop constraint %I', c);
+  end loop;
+end $$;
 
 -- فروع المحل: lat/lng هما موقع الفرع على الخريطة (يضبطهما الأدمن)
 create table if not exists branch (
@@ -128,6 +141,10 @@ create table if not exists store (
   address    text not null default '',
   hours      text not null default ''
 );
+
+-- الشريط المتحرك أعلى الموقع: نصه، وهل يظهر
+alter table store add column if not exists announcement text not null default '';
+alter table store add column if not exists announcement_on boolean not null default false;
 
 -- رقما هاتف إضافيان (الأول هو phone)
 alter table store add column if not exists phone2 text not null default '';
@@ -285,13 +302,14 @@ insert into offer_product (offer_id, product_id)
 select o.id, p.id from offer o join product p on p.season = 'winter'
 where o.title = 'عروض الشتاء' and not exists (select 1 from offer_product);
 
-insert into store (id, store_name, tagline, whatsapp, phone, phone2, phone3, facebook, instagram, hours)
+insert into store (id, store_name, tagline, whatsapp, phone, phone2, phone3, facebook, instagram, hours, announcement, announcement_on)
 values (
   1, 'سنتر اياد ابو غالي',
   'عبايات وجلابيات وأطقم واسواريهات وبلايز نسائية، صيفي وشتوي',
   '972597911191', '+972 59 791 1191', '+972 59 898 5888', '0599417651',
   'https://www.facebook.com/share/18UhsqwHbR/?mibextid=wwXIfr',
   'https://www.instagram.com/abo_ghalystore?exln=bjVqN256Z3p6eXVz&utm_source=qr',
-  'يومياً ما عدا الجمعة، من 9:30 صباحاً حتى 7:00 مساءً'
+  'يومياً ما عدا الجمعة، من 9:30 صباحاً حتى 7:00 مساءً',
+  '', false
 )
 on conflict (id) do nothing;

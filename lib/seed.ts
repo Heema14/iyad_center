@@ -53,6 +53,8 @@ export const seed: DB = {
     facebook: "https://www.facebook.com/share/18UhsqwHbR/?mibextid=wwXIfr",
     instagram: "https://www.instagram.com/abo_ghalystore?exln=bjVqN256Z3p6eXVz&utm_source=qr",
     hours: "يومياً ما عدا الجمعة، من 9:30 صباحاً حتى 7:00 مساءً",
+    announcement: "متوفر أيضاً توصيل أونلاين · اطلبي عبر واتساب",
+    announcementOn: true,
   },
   // إحداثيات تقريبية للمنطقة فقط: يضبطها الأدمن بدقة من الخريطة
   // عرض تجريبي على الموديلات الشتوية، ينتهي بعد 20 يوماً من تشغيل الموقع

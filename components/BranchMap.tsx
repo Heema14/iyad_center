@@ -17,7 +17,12 @@ type Props = {
 
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
 
-export default function BranchMap({ lat, lng, height = "20rem", onPick }: Props) {
+export default function BranchMap({
+  lat,
+  lng,
+  height = "20rem",
+  onPick,
+}: Props) {
   const el = useRef<HTMLDivElement>(null);
   const pick = useRef(onPick);
   pick.current = onPick; // نحتفظ بآخر نسخة من الدالة بدون إعادة بناء الخريطة
@@ -32,10 +37,14 @@ export default function BranchMap({ lat, lng, height = "20rem", onPick }: Props)
       if (cancelled || !el.current) return;
 
       const has = lat !== null && lng !== null;
-      map = L.map(el.current).setView(has ? [lat, lng] : DEFAULT, has ? 16 : 12);
+      map = L.map(el.current).setView(
+        has ? [lat, lng] : DEFAULT,
+        has ? 16 : 12,
+      );
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        attribution:
+          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       }).addTo(map);
 
       // دبوس بسيط بدل أيقونة Leaflet الافتراضية (صورها تتعطل مع حزم Next.js)
@@ -45,7 +54,9 @@ export default function BranchMap({ lat, lng, height = "20rem", onPick }: Props)
         iconAnchor: [13, 13],
         html: '<span style="display:block;width:26px;height:26px;border-radius:9999px;background:#14403b;border:4px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.45)"></span>',
       });
-      let marker: Marker | null = has ? L.marker([lat, lng], { icon }).addTo(map) : null;
+      let marker: Marker | null = has
+        ? L.marker([lat, lng], { icon }).addTo(map)
+        : null;
 
       if (pick.current) {
         map.on("click", (e) => {

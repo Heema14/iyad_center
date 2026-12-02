@@ -14,7 +14,13 @@ function hash(s: string) {
   return h;
 }
 
-export default function Placeholder({ seed, label }: { seed: string; label: string }) {
+export default function Placeholder({
+  seed,
+  label,
+}: {
+  seed: string;
+  label: string;
+}) {
   const [bg, fg] = tones[hash(seed) % tones.length];
   return (
     <svg

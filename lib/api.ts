@@ -10,7 +10,10 @@ export async function guard(fn: () => Promise<Response>): Promise<Response> {
     return await fn();
   } catch (e) {
     if (e instanceof NotConfiguredError) {
-      return fail("ربط Supabase غير مفعّل بعد. أضف المفاتيح في ملف .env.local ثم أعد التشغيل.", 503);
+      return fail(
+        "ربط Supabase غير مفعّل بعد. أضف المفاتيح في ملف .env.local ثم أعد التشغيل.",
+        503,
+      );
     }
     console.error(e);
     return fail("تعذّر تنفيذ العملية على قاعدة البيانات", 500);

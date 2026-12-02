@@ -1,11 +1,25 @@
 import { NextResponse } from "next/server";
 import { blockedFor, clearFails, clientKey, recordFail } from "@/lib/rateLimit";
-import { authConfigured, checkPassword, COOKIE_NAME, cookieOptions, isAdmin, makeToken } from "@/lib/auth";
+import { cookies } from "next/headers";
+import { authConfigured, checkPassword, COOKIE_NAME, cookieOptions, isAdmin, makeToken, refreshToken } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   return NextResponse.json({ admin: await isAdmin() });
+}
+
+export async function PATCH() {
+  const jar = await cookies();
+  const token = await refreshToken(jar.get(COOKIE_NAME)?.value);
+  if (!token) {
+    const res = NextResponse.json({ admin: false }, { status: 401 });
+    res.cookies.set(COOKIE_NAME, "", { ...cookieOptions(), maxAge: 0 });
+    return res;
+  }
+  const res = NextResponse.json({ admin: true });
+  res.cookies.set(COOKIE_NAME, token, cookieOptions());
+  return res;
 }
 
 export async function POST(req: Request) {

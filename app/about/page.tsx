@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getData } from "@/lib/db";
+import { hasRecent } from "@/lib/recent";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import Reveal from "@/components/Reveal";
@@ -24,7 +25,7 @@ export default async function AboutPage() {
 
   return (
     <>
-      <Header settings={settings} hasOffers={offers.length > 0} />
+      <Header settings={settings} hasOffers={offers.length > 0} hasNew={hasRecent(products)} />
       <main>
         <section className="bg-forest text-paper">
           <Reveal className="mx-auto max-w-6xl px-4 py-14 md:py-20">

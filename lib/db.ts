@@ -1,6 +1,20 @@
 import { sumStock } from "./types";
 import { applyOffers, isLive } from "./offers";
-import type { ActivityAction, ActivityEntity, ActivityLog, Branch, Category, Collection, DB, InventoryRow, Offer, Product, ProductColor, Settings, Slide } from "./types";
+import type {
+  ActivityAction,
+  ActivityEntity,
+  ActivityLog,
+  Branch,
+  Category,
+  Collection,
+  DB,
+  InventoryRow,
+  Offer,
+  Product,
+  ProductColor,
+  Settings,
+  Slide,
+} from "./types";
 import type { OfferInput, ProductInput } from "./validate";
 import { gql, isConfigured, removeImages } from "./supabase";
 import { seed } from "./seed";
@@ -10,7 +24,8 @@ const T = {
   products: {
     type: "Product",
     col: "productCollection",
-    fields: "id name categoryId price oldPrice sizes description image isNew season createdAt",
+    fields:
+      "id name categoryId price oldPrice sizes description image isNew season createdAt",
     order: "[{createdAt: DescNullsLast}]",
   },
   categories: {
@@ -86,7 +101,10 @@ async function fetchAll<N>(kind: keyof typeof T, admin: boolean): Promise<N[]> {
   return out;
 }
 
-type ProductNode = Omit<Product, "createdAt" | "oldPrice" | "sizes" | "stock" | "inventory" | "colors"> & {
+type ProductNode = Omit<
+  Product,
+  "createdAt" | "oldPrice" | "sizes" | "stock" | "inventory" | "colors"
+> & {
   createdAt: string;
   oldPrice: number | null;
   sizes: string[] | null;
@@ -94,7 +112,11 @@ type ProductNode = Omit<Product, "createdAt" | "oldPrice" | "sizes" | "stock" | 
 type ColorNode = ProductColor & { productId: string };
 type InventoryNode = InventoryRow & { productId: string };
 
-const toProduct = (n: ProductNode, colors: ProductColor[] = [], inventory: InventoryRow[] = []): Product => {
+const toProduct = (
+  n: ProductNode,
+  colors: ProductColor[] = [],
+  inventory: InventoryRow[] = [],
+): Product => {
   const sizes = n.sizes ?? [];
   return {
     id: n.id,
@@ -115,19 +137,22 @@ const toProduct = (n: ProductNode, colors: ProductColor[] = [], inventory: Inven
 };
 
 const SETTINGS_FIELDS =
-  "storeName tagline whatsapp phone phone2 phone3 facebook instagram hours";
+  "storeName tagline whatsapp phone phone2 phone3 facebook instagram hours announcement announcementOn";
 
 async function fetchSettings(admin: boolean): Promise<Settings> {
   const d = await gql<{ storeCollection: Page<Settings> }>(
     `query { storeCollection(first: 1) { edges { node { ${SETTINGS_FIELDS} } } } }`,
     {},
-    admin
+    admin,
   );
   return d.storeCollection.edges[0]?.node ?? seed.settings;
 }
 
 /** كل بيانات الموقع. الزائر يقرأ بمفتاح anon، والأدمن بمفتاح الخدمة. */
-type OfferNode = Omit<Offer, "startsAt" | "endsAt" | "productIds"> & { startsAt: string; endsAt: string };
+type OfferNode = Omit<Offer, "startsAt" | "endsAt" | "productIds"> & {
+  startsAt: string;
+  endsAt: string;
+};
 
 // الزائر يرى الأسعار بعد العروض الفعّالة فقط. الأدمن يرى الأسعار الأصلية وكل العروض
 // (وإلا حفظ الأدمن سعراً مخفَّضاً على أنه السعر الحقيقي عند أي تعديل).
@@ -142,7 +167,17 @@ export async function getData(admin = false): Promise<DB> {
 
   // بدون try/catch عمداً: لو فشل Supabase يظهر الخطأ ولا نعرض موديلات تجريبية على أنها حقيقية.
   // الصفحات المخزَّنة (revalidate) تبقى بآخر نسخة سليمة إذا فشل التحديث
-  const [categories, products, colors, inventory, slides, branches, offerRows, offerLinks, settings] = await Promise.all([
+  const [
+    categories,
+    products,
+    colors,
+    inventory,
+    slides,
+    branches,
+    offerRows,
+    offerLinks,
+    settings,
+  ] = await Promise.all([
     fetchAll<Category>("categories", admin),
     fetchAll<ProductNode>("products", admin),
     fetchAll<ColorNode>("colors", admin),
@@ -155,16 +190,24 @@ export async function getData(admin = false): Promise<DB> {
   ]);
 
   const byProduct = new Map<string, ProductColor[]>();
-  for (const { productId, ...c } of colors) byProduct.set(productId, [...(byProduct.get(productId) ?? []), c]);
+  for (const { productId, ...c } of colors)
+    byProduct.set(productId, [...(byProduct.get(productId) ?? []), c]);
   const invByProduct = new Map<string, InventoryRow[]>();
-  for (const { productId, ...r } of inventory) invByProduct.set(productId, [...(invByProduct.get(productId) ?? []), r]);
+  for (const { productId, ...r } of inventory)
+    invByProduct.set(productId, [...(invByProduct.get(productId) ?? []), r]);
   const linksByOffer = new Map<string, string[]>();
-  for (const { offerId, productId } of offerLinks) linksByOffer.set(offerId, [...(linksByOffer.get(offerId) ?? []), productId]);
+  for (const { offerId, productId } of offerLinks)
+    linksByOffer.set(offerId, [
+      ...(linksByOffer.get(offerId) ?? []),
+      productId,
+    ]);
 
   return forVisitor(
     {
       categories,
-      products: products.map((p) => toProduct(p, byProduct.get(p.id), invByProduct.get(p.id))),
+      products: products.map((p) =>
+        toProduct(p, byProduct.get(p.id), invByProduct.get(p.id)),
+      ),
       slides,
       branches,
       offers: offerRows.map((o) => ({
@@ -175,7 +218,7 @@ export async function getData(admin = false): Promise<DB> {
       })),
       settings,
     },
-    admin
+    admin,
   );
 }
 
@@ -183,15 +226,20 @@ export async function getData(admin = false): Promise<DB> {
 
 // كل روابط الصور المرتبطة بموديل (الرئيسية + صور الألوان)
 async function getProductImages(id: string): Promise<string[]> {
-  const d = await gql<{ productCollection: Page<{ image: string }>; productColorCollection: Page<{ image: string }> }>(
+  const d = await gql<{
+    productCollection: Page<{ image: string }>;
+    productColorCollection: Page<{ image: string }>;
+  }>(
     `query($id: UUID!) {
       productCollection(first: 1, filter: { id: { eq: $id } }) { edges { node { image } } }
       productColorCollection(first: 100, filter: { productId: { eq: $id } }) { edges { node { image } } }
     }`,
     { id },
-    true
+    true,
   );
-  return [...d.productCollection.edges, ...d.productColorCollection.edges].map((e) => e.node.image).filter(Boolean);
+  return [...d.productCollection.edges, ...d.productColorCollection.edges]
+    .map((e) => e.node.image)
+    .filter(Boolean);
 }
 
 // نحذف كل ألوان الموديل ثم نُدخل القائمة الجديدة (أبسط من مقارنة لون بلون)
@@ -201,7 +249,7 @@ async function replaceColors(productId: string, colors: ProductColor[]) {
       deleteFromProductColorCollection(filter: { productId: { eq: $id } }, atMost: 100) { affectedCount }
     }`,
     { id: productId },
-    true
+    true,
   );
   if (colors.length === 0) return;
   await gql(
@@ -209,7 +257,7 @@ async function replaceColors(productId: string, colors: ProductColor[]) {
       insertIntoProductColorCollection(objects: $objs) { affectedCount }
     }`,
     { objs: colors.map((c, position) => ({ ...c, productId, position })) },
-    true
+    true,
   );
 }
 
@@ -220,7 +268,7 @@ async function replaceInventory(productId: string, rows: InventoryRow[]) {
       deleteFromProductInventoryCollection(filter: { productId: { eq: $id } }, atMost: 1000) { affectedCount }
     }`,
     { id: productId },
-    true
+    true,
   );
   if (rows.length === 0) return;
   await gql(
@@ -228,11 +276,12 @@ async function replaceInventory(productId: string, rows: InventoryRow[]) {
       insertIntoProductInventoryCollection(objects: $objs) { affectedCount }
     }`,
     { objs: rows.map((r) => ({ ...r, productId })) },
-    true
+    true,
   );
 }
 
-const imagesOf = (v: ProductInput) => [v.image, ...v.colors.map((c) => c.image)].filter(Boolean);
+const imagesOf = (v: ProductInput) =>
+  [v.image, ...v.colors.map((c) => c.image)].filter(Boolean);
 
 export async function createProduct(v: ProductInput) {
   const { colors, inventory, ...row } = v;
@@ -242,7 +291,10 @@ export async function createProduct(v: ProductInput) {
   return created;
 }
 
-export async function updateProduct(id: string, v: ProductInput): Promise<boolean> {
+export async function updateProduct(
+  id: string,
+  v: ProductInput,
+): Promise<boolean> {
   const before = await getProductImages(id);
   const { colors, inventory, ...row } = v;
   if (!(await updateItem("products", id, row))) return false;
@@ -261,7 +313,12 @@ export async function deleteProduct(id: string) {
 
 // ---------- العروض ----------
 
-const offerRow = ({ productIds: _ids, startsAt, endsAt, ...rest }: OfferInput) => ({
+const offerRow = ({
+  productIds: _ids,
+  startsAt,
+  endsAt,
+  ...rest
+}: OfferInput) => ({
   ...rest,
   startsAt: new Date(startsAt).toISOString(),
   endsAt: new Date(endsAt).toISOString(),
@@ -274,7 +331,7 @@ async function replaceOfferProducts(offerId: string, productIds: string[]) {
       deleteFromOfferProductCollection(filter: { offerId: { eq: $id } }, atMost: 1000) { affectedCount }
     }`,
     { id: offerId },
-    true
+    true,
   );
   if (productIds.length === 0) return;
   await gql(
@@ -282,7 +339,7 @@ async function replaceOfferProducts(offerId: string, productIds: string[]) {
       insertIntoOfferProductCollection(objects: $objs) { affectedCount }
     }`,
     { objs: productIds.map((productId) => ({ offerId, productId })) },
-    true
+    true,
   );
 }
 
@@ -298,19 +355,24 @@ export async function updateOffer(id: string, v: OfferInput): Promise<boolean> {
   return true;
 }
 
-export const listProductIds = async () => (await fetchAll<{ id: string }>("products", true)).map((p) => p.id);
+export const listProductIds = async () =>
+  (await fetchAll<{ id: string }>("products", true)).map((p) => p.id);
 
 // ---------- سجل عمليات الأدمن ----------
 
 // يسجّل عملية واحدة. فشل التسجيل لا يفشّل العملية نفسها (مثل حذف الصور)
-export async function logActivity(action: ActivityAction, entity: ActivityEntity, name: string) {
+export async function logActivity(
+  action: ActivityAction,
+  entity: ActivityEntity,
+  name: string,
+) {
   try {
     await gql(
       `mutation($o: ActivityLogInsertInput!) {
         insertIntoActivityLogCollection(objects: [$o]) { affectedCount }
       }`,
       { o: { action, entity, name: name.slice(0, 120) } },
-      true
+      true,
     );
   } catch (e) {
     console.warn("activity log failed", e);
@@ -325,7 +387,7 @@ export async function itemName(kind: Collection, id: string): Promise<string> {
     const d = await gql<Record<string, Page<Record<string, string>>>>(
       `query($id: UUID!) { ${col}(first: 1, filter: { id: { eq: $id } }) { edges { node { ${field} } } } }`,
       { id },
-      true
+      true,
     );
     return d[col].edges[0]?.node[field] ?? "";
   } catch {
@@ -343,9 +405,12 @@ export async function listLog(): Promise<ActivityLog[]> {
       }
     }`,
     {},
-    true
+    true,
   );
-  return d.activityLogCollection.edges.map(({ node }) => ({ ...node, createdAt: Date.parse(node.createdAt) || 0 }));
+  return d.activityLogCollection.edges.map(({ node }) => ({
+    ...node,
+    createdAt: Date.parse(node.createdAt) || 0,
+  }));
 }
 
 export const listCategories = () => fetchAll<Category>("categories", true);
@@ -353,18 +418,25 @@ export const listBranches = () => fetchAll<Branch>("branches", true);
 
 type Mutated = { records: { id: string }[]; affectedCount: number };
 
-export async function createItem(kind: Collection, value: Record<string, unknown>) {
+export async function createItem(
+  kind: Collection,
+  value: Record<string, unknown>,
+) {
   const { type, col } = T[kind];
   const name = `insertInto${col[0].toUpperCase()}${col.slice(1)}`;
   const d = await gql<Record<string, Mutated>>(
     `mutation($o: ${type}InsertInput!) { ${name}(objects: [$o]) { affectedCount records { id } } }`,
     { o: value },
-    true
+    true,
   );
   return d[name].records[0];
 }
 
-export async function updateItem(kind: Collection, id: string, value: Record<string, unknown>) {
+export async function updateItem(
+  kind: Collection,
+  id: string,
+  value: Record<string, unknown>,
+) {
   const { type, col } = T[kind];
   const name = `update${col[0].toUpperCase()}${col.slice(1)}`;
   const d = await gql<Record<string, Mutated>>(
@@ -372,12 +444,15 @@ export async function updateItem(kind: Collection, id: string, value: Record<str
       ${name}(set: $set, filter: { id: { eq: $id } }, atMost: 1) { affectedCount records { id } }
     }`,
     { id, set: value },
-    true
+    true,
   );
   return d[name].affectedCount > 0;
 }
 
-export async function deleteItem(kind: Collection, id: string): Promise<"ok" | "in-use"> {
+export async function deleteItem(
+  kind: Collection,
+  id: string,
+): Promise<"ok" | "in-use"> {
   const { col } = T[kind];
 
   if (kind === "categories") {
@@ -386,7 +461,7 @@ export async function deleteItem(kind: Collection, id: string): Promise<"ok" | "
         productCollection(first: 1, filter: { categoryId: { eq: $id } }) { edges { node { id } } }
       }`,
       { id },
-      true
+      true,
     );
     if (used.productCollection.edges.length > 0) return "in-use";
   }
@@ -395,7 +470,7 @@ export async function deleteItem(kind: Collection, id: string): Promise<"ok" | "
   await gql(
     `mutation($id: UUID!) { ${name}(filter: { id: { eq: $id } }, atMost: 1) { affectedCount } }`,
     { id },
-    true
+    true,
   );
   return "ok";
 }
@@ -406,6 +481,6 @@ export async function saveSettings(s: Settings) {
       updateStoreCollection(set: $set, filter: { id: { eq: 1 } }, atMost: 1) { affectedCount }
     }`,
     { set: s },
-    true
+    true,
   );
 }

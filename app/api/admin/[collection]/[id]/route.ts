@@ -1,9 +1,26 @@
 import { NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { isAdmin } from "@/lib/auth";
-import { deleteItem, deleteProduct, itemName, listBranches, listCategories, listProductIds, logActivity, updateItem, updateOffer, updateProduct } from "@/lib/db";
+import {
+  deleteItem,
+  deleteProduct,
+  itemName,
+  listBranches,
+  listCategories,
+  listProductIds,
+  logActivity,
+  updateItem,
+  updateOffer,
+  updateProduct,
+} from "@/lib/db";
 import { fail, guard } from "@/lib/api";
-import { cleanBranch, cleanCategory, cleanOffer, cleanProduct, cleanSlide } from "@/lib/validate";
+import {
+  cleanBranch,
+  cleanCategory,
+  cleanOffer,
+  cleanProduct,
+  cleanSlide,
+} from "@/lib/validate";
 import { COLLECTIONS, type Collection } from "@/lib/types";
 
 type Ctx = { params: Promise<{ collection: string; id: string }> };
@@ -23,7 +40,11 @@ export async function PUT(req: Request, { params }: Ctx) {
 
   return guard(async () => {
     if (kind === "products") {
-      const r = cleanProduct(body, await listCategories(), await listBranches());
+      const r = cleanProduct(
+        body,
+        await listCategories(),
+        await listBranches(),
+      );
       if (!r.ok) return fail(r.error, 400);
       if (!(await updateProduct(id, r.value))) return fail("غير موجود", 404);
       await logActivity("update", "products", r.value.name);
@@ -80,7 +101,10 @@ export async function DELETE(_req: Request, { params }: Ctx) {
         ? (await deleteProduct(id), "ok" as const)
         : await deleteItem(collection as Collection, id);
     if (r === "in-use")
-      return fail("لا يمكن حذف تصنيف فيه موديلات. انقل الموديلات أو احذفها أولاً.", 409);
+      return fail(
+        "لا يمكن حذف تصنيف فيه موديلات. انقل الموديلات أو احذفها أولاً.",
+        409,
+      );
     await logActivity("delete", collection as Collection, name);
     revalidatePath("/");
     revalidateTag("public-db"); // يمسح كاش الزوار فوراً
