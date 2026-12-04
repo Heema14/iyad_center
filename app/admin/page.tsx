@@ -39,6 +39,49 @@ type Editing =
   | { kind: "offers"; item: Offer | null }
   | null;
 
+type ProductDraftForm = {
+  name: string;
+  categoryId: string;
+  season: Product["season"];
+  inv: Record<string, string>;
+  colors: ProductColor[];
+  price: string;
+  oldPrice: string;
+  sizes: string;
+  description: string;
+  image: string;
+  isNew: boolean;
+};
+
+const PRODUCT_DRAFT_PREFIX = "iyad-center-product-draft-v1:";
+
+function isProductDraftForm(value: unknown): value is ProductDraftForm {
+  if (!value || typeof value !== "object") return false;
+  const form = value as Partial<ProductDraftForm>;
+  return (
+    typeof form.name === "string" &&
+    typeof form.categoryId === "string" &&
+    typeof form.season === "string" &&
+    typeof form.inv === "object" &&
+    form.inv !== null &&
+    Object.values(form.inv).every((quantity) => typeof quantity === "string") &&
+    Array.isArray(form.colors) &&
+    form.colors.every(
+      (color) =>
+        color &&
+        typeof color.name === "string" &&
+        typeof color.hex === "string" &&
+        typeof color.image === "string",
+    ) &&
+    typeof form.price === "string" &&
+    typeof form.oldPrice === "string" &&
+    typeof form.sizes === "string" &&
+    typeof form.description === "string" &&
+    typeof form.image === "string" &&
+    typeof form.isNew === "boolean"
+  );
+}
+
 async function api<T = unknown>(method: string, url: string, body?: unknown) {
   try {
     const res = await fetch(url, {
@@ -818,6 +861,7 @@ export default function AdminPage() {
         <Modal onClose={() => setEditing(null)}>
           {editing.kind === "products" && (
             <ProductForm
+              key={editing.item?.id ?? "new-product"}
               item={editing.item}
               categories={db.categories}
               branches={db.branches}
@@ -977,10 +1021,84 @@ function ProductForm({
     image: item?.image ?? "",
     isNew: item?.isNew ?? true,
   });
+  const draftKey = `${PRODUCT_DRAFT_PREFIX}${item?.id ?? "new"}`;
+  const [draftLoaded, setDraftLoaded] = useState(false);
+  const [hasDraft, setHasDraft] = useState(false);
+  const [draftNotice, setDraftNotice] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(draftKey);
+      if (saved) {
+        const parsed = JSON.parse(saved) as { form?: unknown };
+        if (isProductDraftForm(parsed.form)) {
+          setF(parsed.form);
+          setHasDraft(true);
+          setDraftNotice("تم استعادة المسودة المحفوظة تلقائياً.");
+        }
+      }
+    } catch {
+      setDraftNotice("تعذرت قراءة المسودة المحفوظة من هذا المتصفح.");
+    }
+    setDraftLoaded(true);
+  }, [draftKey]);
+
+  useEffect(() => {
+    if (!draftLoaded) return;
+    const hasContent = Boolean(
+      f.name.trim() ||
+        f.price ||
+        f.oldPrice ||
+        f.sizes.trim() ||
+        f.description.trim() ||
+        f.image ||
+        f.colors.some((color) => color.name || color.image) ||
+        Object.values(f.inv).some((quantity) => quantity !== ""),
+    );
+    try {
+      if (hasContent) {
+        localStorage.setItem(
+          draftKey,
+          JSON.stringify({ form: f, savedAt: Date.now() }),
+        );
+        setHasDraft(true);
+      } else {
+        localStorage.removeItem(draftKey);
+        setHasDraft(false);
+      }
+    } catch {
+      // Manual draft saving below reports storage failures to the admin.
+    }
+  }, [draftKey, draftLoaded, f]);
+
+  function saveDraft() {
+    if (uploading || saving) return;
+    try {
+      localStorage.setItem(
+        draftKey,
+        JSON.stringify({ form: f, savedAt: Date.now() }),
+      );
+      setHasDraft(true);
+      setDraftNotice("تم حفظ المسودة على هذا المتصفح.");
+      setError("");
+    } catch {
+      setError("تعذر حفظ المسودة. تأكد من وجود مساحة تخزين في المتصفح.");
+    }
+  }
+
+  function deleteDraft() {
+    try {
+      localStorage.removeItem(draftKey);
+      setHasDraft(false);
+      setDraftNotice("تم حذف المسودة المحفوظة.");
+    } catch {
+      setError("تعذر حذف المسودة من المتصفح.");
+    }
+  }
   // قائمة المقاسات الحالية مستخرجة من حقل النص، لنعرض زراً لكل مقاس
   const sizeList = f.sizes
     .split(/[,،\s]+/)
@@ -1042,6 +1160,9 @@ function ProductForm({
       : await api("POST", "/api/admin/products", body);
     setSaving(false);
     if (!r.ok) return setError(r.error);
+    try {
+      localStorage.removeItem(draftKey);
+    } catch {}
     onDone();
   }
 
@@ -1358,6 +1479,33 @@ function ProductForm({
         />
         علامة «جديد» على البطاقة
       </label>
+      {draftNotice && (
+        <p role="status" className="text-xs text-muted">
+          {draftNotice}
+        </p>
+      )}
+      <p className="text-xs text-muted">
+        &#1578;&#1581;&#1601;&#1592; &#1575;&#1604;&#1605;&#1587;&#1608;&#1583;&#1577; &#1578;&#1604;&#1602;&#1575;&#1574;&#1610;&#1575;&#1611; &#1593;&#1604;&#1609; &#1607;&#1584;&#1575; &#1575;&#1604;&#1605;&#1578;&#1589;&#1601;&#1581; &#1608;&#1610;&#1605;&#1603;&#1606; &#1575;&#1587;&#1578;&#1593;&#1575;&#1583;&#1578;&#1607;&#1575; &#1604;&#1575;&#1581;&#1602;&#1575;&#1611;.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={btnGhost}
+          disabled={saving || uploading}
+          onClick={saveDraft}
+        >
+          &#1581;&#1601;&#1592; &#1603;&#1605;&#1587;&#1608;&#1583;&#1577;
+        </button>
+        {hasDraft && (
+          <button
+            type="button"
+            className="rounded-xl border border-red-200 px-4 py-2 text-sm text-red-700 transition hover:border-red-700"
+            onClick={deleteDraft}
+          >
+            &#1581;&#1584;&#1601; &#1575;&#1604;&#1605;&#1587;&#1608;&#1583;&#1577;
+          </button>
+        )}
+      </div>
     </FormShell>
   );
 }
