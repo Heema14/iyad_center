@@ -24,7 +24,7 @@ export default function CategoryTiles({
           key={c.id}
           type="button"
           onClick={() => pick(c.id)}
-          className="group flex min-w-0 items-center justify-between gap-2 rounded-2xl border border-line bg-white px-4 py-5 text-start transition hover:border-forest hover:bg-forest hover:text-paper"
+          className="group flex min-w-0 items-center justify-between gap-2 rounded-2xl border border-line bg-white px-4 py-5 text-start transition hover:border-forest hover:bg-forest hover:text-paper cursor-pointer"
         >
           <span className="min-w-0">
             <span className="block truncate font-display text-lg font-semibold">

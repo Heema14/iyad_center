@@ -124,7 +124,7 @@ export default function Catalog({
   };
 
   const chip = (active: boolean) =>
-    `shrink-0 rounded-full border px-4 py-1.5 text-sm transition ${
+    `shrink-0 rounded-full border px-4 py-1.5 text-sm transition cursor-pointer ${
       active
         ? "border-forest bg-forest text-paper"
         : "border-line bg-white text-ink hover:border-forest"

@@ -43,7 +43,7 @@ export default function Branches({ branches }: { branches: Branch[] }) {
               <button
                 type="button"
                 onClick={() => setOpen(b)}
-                className="mt-auto rounded-full border border-forest px-5 py-2 text-sm font-medium text-forest transition hover:bg-forest hover:text-paper"
+                className="mt-auto rounded-full border border-forest px-5 py-2 text-sm font-medium text-forest transition hover:bg-forest hover:text-paper hover:scale-105 cursor-pointer"
               >
                 الموقع على الخريطة
               </button>

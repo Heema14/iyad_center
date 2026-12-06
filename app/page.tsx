@@ -118,7 +118,7 @@ export default async function Home() {
               <p className="mt-4 max-w-sm text-paper/80">{settings.tagline}</p>
               <Link
                 href="/about"
-                className="mt-6 inline-flex rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-ink transition hover:bg-paper"
+                className="mt-6 inline-flex rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-ink transition hover:bg-paper duration-100 hover:scale-105"
               >
                 تعرّف علينا
               </Link>
@@ -151,7 +151,7 @@ export default async function Home() {
             </div>
             <Link
               href="/contact"
-              className="rounded-full bg-forest px-6 py-3 text-sm font-semibold text-paper transition hover:bg-ink"
+              className="rounded-full bg-forest px-6 py-3 text-sm font-semibold text-paper transition hover:scale-105 hover:bg-ink"
             >
               تواصل معنا
             </Link>

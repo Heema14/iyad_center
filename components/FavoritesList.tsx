@@ -31,7 +31,7 @@ export default function FavoritesList({
         </p>
         <Link
           href="/#products"
-          className="mt-5 inline-flex rounded-full bg-forest px-5 py-2 text-sm text-paper"
+          className="mt-5 inline-flex rounded-full bg-forest px-5 py-2 text-sm text-paper duration-100 hover:scale-105"
         >
           تصفّحي الموديلات
         </Link>

@@ -44,84 +44,93 @@ html.scroll-locked {
   overscroll-behavior: contain;
 }
 
-body {
-  background: var(--color-paper);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-}
-
 html[data-theme="dark"] {
   color-scheme: dark;
-  --color-line: #34443e;
-  --color-muted: #a7b6af;
+
+  --color-paper: #141716;
+  --color-ink: #e9ece6;
+  --color-forest: #8fb59c;
+  --color-forest-soft: #26302a;
+  --color-gold: #d6b062;
+  --color-line: #343c37;
+  --color-muted: #9ea8a1;
 }
 
 html[data-theme="dark"] body {
-  background: #101714;
-  color: #e6eeea;
-  transition: background-color 180ms ease, color 180ms ease;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  transition:
+    background-color 180ms ease,
+    color 180ms ease;
 }
 
-html[data-theme="dark"] .bg-paper,
-html[data-theme="dark"] [class~="bg-paper/90"] {
-  background-color: #101714 !important;
+/* الأبيض الحرفي (بطاقات ونماذج) → سطح داكن أعلى من الخلفية قليلاً.
+   داخل layer مع :where حتى لا يتغلب على كلاسات الهوفر (hover:bg-forest وغيرها) */
+@layer utilities {
+  :where(html[data-theme="dark"]) .bg-white {
+    background-color: #1d2320;
+  }
+  :where(html[data-theme="dark"]) .bg-white\/90 {
+    background-color: rgb(29 35 32 / 90%);
+  }
+  :where(html[data-theme="dark"]) .hover\:bg-white:hover {
+    background-color: #2a322d;
+  }
+  /* حدود بيضاء (دوائر الألوان) → حد فاتح هادئ بدل الأبيض الصارخ */
+  :where(html[data-theme="dark"]) .border-white {
+    border-color: #d9ded6;
+  }
+  /* الأخطاء */
+  :where(html[data-theme="dark"]) .bg-red-50 {
+    background-color: #33201f;
+  }
+  :where(html[data-theme="dark"]) .text-red-700,
+  :where(html[data-theme="dark"]) .text-red-800,
+  :where(html[data-theme="dark"]) .text-red-600 {
+    color: #ff9f97;
+  }
+  :where(html[data-theme="dark"]) .border-red-200 {
+    border-color: #6b3f3d;
+  }
+  :where(html[data-theme="dark"]) .hover\:text-red-600:hover {
+    color: #ffb8b1;
+  }
+  :where(html[data-theme="dark"]) .hover\:border-red-700:hover {
+    border-color: #ff9f97;
+  }
 }
 
-html[data-theme="dark"] [class~="bg-paper/90"] {
-  background-color: rgb(16 23 20 / 90%) !important;
+/* خلفية ذهبية عند الهوفر → نص داكن دائماً (النص الفاتح على الذهبي لا يُقرأ) */
+html[data-theme="dark"] .hover\:bg-gold:hover,
+html[data-theme="dark"]
+  .group:hover
+  .group-hover\:bg-gold.group-hover\:text-ink {
+  color: #141716;
 }
 
-html[data-theme="dark"] .bg-white,
-html[data-theme="dark"] [class~="bg-white/90"] {
-  background-color: #1a2420 !important;
-}
-
-html[data-theme="dark"] .bg-forest-soft {
-  background-color: #293d36 !important;
-}
-
-html[data-theme="dark"] .text-ink {
-  color: #e6eeea !important;
-}
-
-html[data-theme="dark"] .text-forest {
-  color: #a4d0c0 !important;
-}
-
-html[data-theme="dark"] .bg-forest {
-  background-color: #28564a !important;
-}
-
-html[data-theme="dark"] .border-forest {
-  border-color: #5b9984 !important;
-}
-
-html[data-theme="dark"] .hover\:bg-forest:hover {
-  background-color: #28564a !important;
-}
-
-html[data-theme="dark"] .bg-gold.text-ink {
-  color: #211a0d !important;
-}
-
-html[data-theme="dark"] .bg-red-50 {
-  background-color: #3a2020 !important;
-}
-
-html[data-theme="dark"] .text-red-700,
-html[data-theme="dark"] .text-red-800 {
-  color: #ffaaa3 !important;
-}
-
-html[data-theme="dark"] .border-red-200 {
-  border-color: #704442 !important;
-}
-
+/* الحقول */
 html[data-theme="dark"] input,
 html[data-theme="dark"] textarea,
 html[data-theme="dark"] select {
+  color: var(--color-ink);
+  background-color: #1d2320;
+  border-color: var(--color-line);
   color-scheme: dark;
+}
+html[data-theme="dark"] input::placeholder,
+html[data-theme="dark"] textarea::placeholder {
+  color: #7d8780;
+}
+
+/* هيكل التحميل الرمادي: بدون لمعة بيضاء */
+html[data-theme="dark"] .skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--color-forest-soft) 25%,
+    #33403a 50%,
+    var(--color-forest-soft) 75%
+  );
+  background-size: 200% 100%;
 }
 
 h1,
@@ -242,6 +251,142 @@ h3,
     animation: none;
   }
   .img-fade {
+    transition: none;
+  }
+}
+
+/* ===== لوحة التحكم: القائمة الجانبية ===== */
+.admin-side {
+  --side-bg: linear-gradient(180deg, #0f2f2b 0%, #0b2421 100%);
+  --side-fg: #e3ece8;
+  --side-muted: #8fa9a2;
+  --side-hover: rgba(255, 255, 255, 0.07);
+  --side-active: rgba(208, 170, 91, 0.16);
+  --side-accent: #d0aa5b;
+  --side-line: rgba(255, 255, 255, 0.1);
+  background: var(--side-bg);
+  color: var(--side-fg);
+  border-inline-end: 1px solid var(--side-line);
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.12);
+}
+html[data-theme="dark"] .admin-side {
+  --side-bg: linear-gradient(180deg, #161a18 0%, #0f1311 100%);
+  --side-line: rgba(255, 255, 255, 0.08);
+}
+.admin-side-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem 1.1rem;
+  border-bottom: 1px solid var(--side-line);
+  min-height: 4.4rem;
+}
+.admin-logo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 0.85rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.15rem;
+  color: var(--color-ink);
+  background: linear-gradient(135deg, #e6c378, var(--color-gold));
+}
+.admin-side-btn {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 0.6rem;
+  color: var(--side-fg);
+  cursor: pointer;
+}
+.admin-side-btn:hover {
+  background: var(--side-hover);
+}
+.admin-group {
+  padding: 0 0.75rem 0.4rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: var(--side-muted);
+}
+.admin-sep {
+  border: 0;
+  border-top: 1px solid var(--side-line);
+  margin: 0 0.5rem 0.6rem;
+}
+.admin-nav-item {
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.8rem;
+  font-size: 0.92rem;
+  color: var(--side-fg);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.admin-nav-item:hover {
+  background: var(--side-hover);
+}
+.admin-nav-item[aria-current="page"] {
+  background: var(--side-active);
+  color: #f4dca0;
+  font-weight: 600;
+}
+.admin-nav-item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.55rem;
+  inset-inline-start: -0.75rem; /* على حافة القائمة عند حافة الشاشة */
+  width: 3px;
+  border-radius: 3px;
+  background: var(--side-accent);
+}
+.admin-count {
+  min-width: 1.5rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 9999px;
+  font-size: 0.7rem;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--side-fg);
+}
+.admin-side-foot {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  border-top: 1px solid var(--side-line);
+}
+.admin-logout {
+  color: #f2b8b0;
+}
+.admin-logout:hover {
+  background: rgba(220, 80, 70, 0.16);
+  color: #ffd2cc;
+}
+@media (min-width: 1024px) {
+  .admin-side[data-collapsed="true"] .admin-nav-item {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .admin-side[data-collapsed="true"] .admin-side-head {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .admin-side[data-collapsed="true"]
+    .admin-nav-item[aria-current="page"]::before {
+    inset-inline-start: -0.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-side {
     transition: none;
   }
 }

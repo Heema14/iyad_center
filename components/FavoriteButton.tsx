@@ -22,7 +22,7 @@ export default function FavoriteButton({
       aria-label={on ? `إزالة ${name} من المفضلة` : `إضافة ${name} إلى المفضلة`}
       title={on ? "إزالة من المفضلة" : "إضافة إلى المفضلة"}
       onClick={() => toggle(id)}
-      className={`grid shrink-0 place-items-center rounded-full transition ${
+      className={`grid shrink-0 place-items-center rounded-full transition cursor-pointer ${
         onCard
           ? "h-9 w-9 bg-white/90 shadow-sm hover:bg-white"
           : "h-11 w-11 border border-line bg-white hover:border-forest"

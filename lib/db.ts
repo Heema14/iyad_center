@@ -413,6 +413,18 @@ export async function listLog(): Promise<ActivityLog[]> {
   }));
 }
 
+// يمسح كل السجل. pg_graphql يشترط فلتراً وحدّاً أقصى، فنستعمل "id ليس فارغاً" (= كل الصفوف)
+export async function clearLog(): Promise<number> {
+  const d = await gql<{ deleteFromActivityLogCollection: { affectedCount: number } }>(
+    `mutation {
+      deleteFromActivityLogCollection(filter: { id: { is: NOT_NULL } }, atMost: 100000) { affectedCount }
+    }`,
+    {},
+    true,
+  );
+  return d.deleteFromActivityLogCollection.affectedCount;
+}
+
 export const listCategories = () => fetchAll<Category>("categories", true);
 export const listBranches = () => fetchAll<Branch>("branches", true);
 

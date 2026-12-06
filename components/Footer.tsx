@@ -5,7 +5,7 @@ import type { Settings } from "@/lib/types";
 export default function Footer({ settings }: { settings: Settings }) {
   return (
     <footer className="border-t border-line">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-sm text-muted">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center md:justify-between gap-3 px-4 py-6 text-sm text-muted">
         <div className="flex items-center gap-3">
           <Image
             src="/logo.png"
@@ -19,7 +19,7 @@ export default function Footer({ settings }: { settings: Settings }) {
           </span>
         </div>
         <nav
-          className="flex flex-wrap items-center gap-4"
+          className="flex flex-wrap items-center justify-center gap-4"
           aria-label="روابط التذييل"
         >
           <Link href="/about" className="hover:text-ink">

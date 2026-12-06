@@ -80,13 +80,13 @@ export default function Header({
               priority
               className="h-14 w-14 object-contain"
             />
-            <span className="font-display text-xl font-bold leading-none text-forest">
+            <span className="font-display text-[1em] sm:text-xl font-bold leading-none text-forest">
               {settings.storeName}
             </span>
           </Link>
 
           <nav
-            className="hidden items-center gap-6 text-sm md:flex"
+            className="hidden items-center gap-6 text-sm lg:flex"
             aria-label="التنقل"
           >
             {nav.map((l) => (
@@ -132,7 +132,7 @@ export default function Header({
             </div>
             <button
               type="button"
-              className="grid h-10 w-10 place-items-center rounded-full md:hidden"
+              className="grid h-10 w-10 place-items-center rounded-full hover:bg-forest-soft cursor-pointer md:hidden"
               aria-label={open ? "إغلاق القائمة" : "فتح القائمة"}
               aria-expanded={open}
               onClick={() => setOpen((v) => !v)}
@@ -153,9 +153,9 @@ export default function Header({
                   key={l.href}
                   href={l.href}
                   onClick={() => setOpen(false)}
-                  className="border-b border-line py-3 text-base last:border-0"
+                  className="border-b border-line py-3 text-base last:border-0 duration-100 hover:bg-gold hover:text-paper"
                 >
-                  {l.label}
+                  <span className="mr-2">{l.label}</span>
                 </Link>
               ))}
               <div className="flex gap-2 py-3">
@@ -166,7 +166,7 @@ export default function Header({
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={label}
-                    className="grid h-10 w-10 place-items-center rounded-full bg-forest text-paper"
+                    className="grid h-10 w-10 place-items-center rounded-full duration-100 bg-forest text-paper hover:bg-gray-800"
                   >
                     <Icon />
                   </Link>

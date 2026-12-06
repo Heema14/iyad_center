@@ -7,6 +7,8 @@ import { ADMIN_IDLE_TIMEOUT_MS } from "@/lib/session";
 import { fgOf, hexOf, PRESETS } from "@/lib/slideColor";
 import Spinner from "@/components/Spinner";
 import { useScrollLock } from "@/lib/useScrollLock";
+import { clearDraft, hasDraft, useFormDraft } from "@/lib/useFormDraft";
+import DraftControls from "@/components/DraftControls";
 import type {
   ActivityLog,
   Branch,
@@ -21,8 +23,22 @@ import type {
 } from "@/lib/types";
 import BranchMap from "@/components/BranchMap";
 import { ThemeToggle } from "@/components/ThemeProvider";
+import AdminShell, { type NavItem } from "@/components/admin/AdminShell";
+import StatsTab from "@/components/admin/StatsTab";
+import {
+  IconAccount,
+  IconBranches,
+  IconCategories,
+  IconLog,
+  IconOffers,
+  IconProducts,
+  IconSettings,
+  IconSlides,
+  IconStats,
+} from "@/components/admin/AdminIcons";
 
 type Tab =
+  | "stats"
   | "products"
   | "categories"
   | "slides"
@@ -38,6 +54,47 @@ type Editing =
   | { kind: "branches"; item: Branch | null }
   | { kind: "offers"; item: Offer | null }
   | null;
+
+type ProductDraftForm = {
+  name: string;
+  categoryId: string;
+  season: Product["season"];
+  inv: Record<string, string>;
+  colors: ProductColor[];
+  price: string;
+  oldPrice: string;
+  sizes: string;
+  description: string;
+  image: string;
+  isNew: boolean;
+};
+
+function isProductDraftForm(value: unknown): value is ProductDraftForm {
+  if (!value || typeof value !== "object") return false;
+  const form = value as Partial<ProductDraftForm>;
+  return (
+    typeof form.name === "string" &&
+    typeof form.categoryId === "string" &&
+    typeof form.season === "string" &&
+    typeof form.inv === "object" &&
+    form.inv !== null &&
+    Object.values(form.inv).every((quantity) => typeof quantity === "string") &&
+    Array.isArray(form.colors) &&
+    form.colors.every(
+      (color) =>
+        color &&
+        typeof color.name === "string" &&
+        typeof color.hex === "string" &&
+        typeof color.image === "string",
+    ) &&
+    typeof form.price === "string" &&
+    typeof form.oldPrice === "string" &&
+    typeof form.sizes === "string" &&
+    typeof form.description === "string" &&
+    typeof form.image === "string" &&
+    typeof form.isNew === "boolean"
+  );
+}
 
 async function api<T = unknown>(method: string, url: string, body?: unknown) {
   try {
@@ -161,7 +218,7 @@ export default function AdminPage() {
   const [loggingIn, setLoggingIn] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [db, setDb] = useState<DB | null>(null);
-  const [tab, setTab] = useState<Tab>("products");
+  const [tab, setTab] = useState<Tab>("stats");
   const [editing, setEditing] = useState<Editing>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [toast, setToast] = useState("");
@@ -290,6 +347,7 @@ export default function AdminPage() {
     setDeletingId(null);
     setConfirmId(null);
     if (!r.ok) return notify(r.error);
+    clearDraft(kind, id); // مسودة هذا العنصر لم تعد لها فائدة
     notify("تم الحذف");
     load();
   }
@@ -427,15 +485,16 @@ export default function AdminPage() {
     downloadCsv(`inventory-${date}.csv`, rows);
   };
 
-  const tabs: { id: Tab; label: string; count?: number }[] = [
-    { id: "products", label: "الموديلات", count: db.products.length },
-    { id: "categories", label: "التصنيفات", count: db.categories.length },
-    { id: "slides", label: "السلايدر", count: db.slides.length },
-    { id: "branches", label: "الفروع", count: db.branches.length },
-    { id: "offers", label: "العروض", count: db.offers.length },
-    { id: "settings", label: "إعدادات المحل" },
-    { id: "account", label: "الحساب" },
-    { id: "log", label: "السجل" },
+  const nav: (NavItem & { id: Tab })[] = [
+    { id: "stats", label: "الإحصائيات", icon: IconStats, group: "الرئيسية" },
+    { id: "products", label: "الموديلات", icon: IconProducts, count: db.products.length, group: "المتجر" },
+    { id: "categories", label: "التصنيفات", icon: IconCategories, count: db.categories.length, group: "المتجر" },
+    { id: "slides", label: "السلايدر", icon: IconSlides, count: db.slides.length, group: "المتجر" },
+    { id: "branches", label: "الفروع", icon: IconBranches, count: db.branches.length, group: "المتجر" },
+    { id: "offers", label: "العروض", icon: IconOffers, count: db.offers.length, group: "المتجر" },
+    { id: "settings", label: "إعدادات المحل", icon: IconSettings, group: "النظام" },
+    { id: "account", label: "الحساب", icon: IconAccount, group: "النظام" },
+    { id: "log", label: "السجل", icon: IconLog, group: "النظام" },
   ];
 
   const DeleteBtn = ({
@@ -481,46 +540,21 @@ export default function AdminPage() {
     );
 
   return (
-    <div className="min-h-screen">
-      <header className="border-b border-line bg-white">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <h1 className="font-display text-xl font-bold text-forest">
-            لوحة التحكم
-          </h1>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <a href="/" className={btnGhost}>
-              عرض الموقع
-            </a>
-            <button type="button" onClick={logout} className={btnGhost}>
-              خروج
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-5xl px-4 py-6">
-        <div className="flex gap-2 overflow-x-auto pb-2" role="tablist">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
-              className={`shrink-0 rounded-full border px-4 py-2 text-sm transition ${
-                tab === t.id
-                  ? "border-forest bg-forest text-paper"
-                  : "border-line bg-white hover:border-forest"
-              }`}
-            >
-              {t.label}
-              {t.count !== undefined && (
-                <span className="num ms-2 opacity-70">{t.count}</span>
-              )}
-            </button>
-          ))}
-        </div>
+    <>
+      <AdminShell
+        items={nav}
+        active={tab}
+        onSelect={(id) => setTab(id as Tab)}
+        onLogout={logout}
+        storeName={db.settings.storeName}
+      >
+        {tab === "stats" && (
+          <StatsTab
+            db={db}
+            onOpenProduct={(p) => setEditing({ kind: "products", item: p })}
+            onGo={(t) => setTab(t as Tab)}
+          />
+        )}
 
         {tab === "products" && (
           <section className="mt-4">
@@ -550,6 +584,18 @@ export default function AdminPage() {
                 </button>
               </div>
             </div>
+            {hasDraft("products") && (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gold bg-gold/15 px-4 py-3 text-sm">
+                <span>لديك مسودة موديل جديد غير مكتملة.</span>
+                <button
+                  type="button"
+                  className={btnGhost}
+                  onClick={() => setEditing({ kind: "products", item: null })}
+                >
+                  متابعة المسودة
+                </button>
+              </div>
+            )}
             <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
               {db.products.map((p) => (
                 <li
@@ -572,6 +618,11 @@ export default function AdminPage() {
                       {catName(p.categoryId)} · {p.price} ₪
                       {p.oldPrice ? ` (كان ${p.oldPrice})` : ""}
                       {p.isNew ? " · جديد" : ""}
+                      {hasDraft("products", p.id) && (
+                        <span className="ms-2 rounded-full bg-gold/30 px-2 py-0.5 text-[11px] text-ink">
+                          مسودة تعديل
+                        </span>
+                      )}
                     </p>
                   </div>
                   <div className="flex gap-2">
@@ -812,12 +863,13 @@ export default function AdminPage() {
             }}
           />
         )}
-      </main>
+      </AdminShell>
 
       {editing && (
         <Modal onClose={() => setEditing(null)}>
           {editing.kind === "products" && (
             <ProductForm
+              key={editing.item?.id ?? "new-product"}
               item={editing.item}
               categories={db.categories}
               branches={db.branches}
@@ -880,7 +932,7 @@ export default function AdminPage() {
           {toast}
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -977,10 +1029,18 @@ function ProductForm({
     image: item?.image ?? "",
     isNew: item?.isNew ?? true,
   });
+  const draft = useFormDraft<ProductDraftForm>({
+    kind: "products",
+    id: item?.id,
+    value: f,
+    setValue: setF,
+    validate: isProductDraftForm,
+  });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
+
   // قائمة المقاسات الحالية مستخرجة من حقل النص، لنعرض زراً لكل مقاس
   const sizeList = f.sizes
     .split(/[,،\s]+/)
@@ -1042,6 +1102,7 @@ function ProductForm({
       : await api("POST", "/api/admin/products", body);
     setSaving(false);
     if (!r.ok) return setError(r.error);
+    draft.clear();
     onDone();
   }
 
@@ -1358,6 +1419,7 @@ function ProductForm({
         />
         علامة «جديد» على البطاقة
       </label>
+      <DraftControls draft={draft} onClose={onDone} disabled={saving || uploading} />
     </FormShell>
   );
 }
@@ -1423,6 +1485,7 @@ function SlideForm({
   });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const draft = useFormDraft({ kind: "slides", id: item?.id, value: f, setValue: setF });
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) =>
     setF((s) => ({ ...s, [k]: v }));
 
@@ -1435,6 +1498,7 @@ function SlideForm({
       : await api("POST", "/api/admin/slides", f);
     setSaving(false);
     if (!r.ok) return setError(r.error);
+    draft.clear();
     onDone();
   }
 
@@ -1528,6 +1592,7 @@ function SlideForm({
           <b>{f.title || "عنوان الشريحة"}</b> · هكذا تظهر الكتابة فوق هذا اللون
         </div>
       </fieldset>
+      <DraftControls draft={draft} onClose={onDone} disabled={saving} />
     </FormShell>
   );
 }
@@ -1557,6 +1622,16 @@ function OfferForm({
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) =>
     setF((p) => ({ ...p, [k]: v }));
 
+  const draft = useFormDraft({
+    kind: "offers",
+    id: item?.id,
+    value: { ...f, ids },
+    setValue: (v) => {
+      const { ids: nextIds, ...rest } = v;
+      setF(rest);
+      setIds(nextIds);
+    },
+  });
   const shown = products.filter((p) => p.name.includes(q.trim()));
   const toggle = (id: string) =>
     setIds((cur) =>
@@ -1573,6 +1648,7 @@ function OfferForm({
       : await api("POST", "/api/admin/offers", body);
     setSaving(false);
     if (!r.ok) return setError(r.error);
+    draft.clear();
     onDone();
   }
 
@@ -1699,6 +1775,7 @@ function OfferForm({
           ويزول تلقائياً بانتهاء التاريخ.
         </p>
       </div>
+      <DraftControls draft={draft} onClose={onDone} disabled={saving} />
     </FormShell>
   );
 }
@@ -1717,6 +1794,23 @@ const LOG_ENTITY = {
 function LogTab() {
   const [rows, setRows] = useState<ActivityLog[] | null>(null);
   const [error, setError] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [clearing, setClearing] = useState(false);
+
+  const load = () =>
+    api<ActivityLog[]>("GET", "/api/admin/log").then((r) =>
+      r.ok ? setRows(r.data) : setError(r.error),
+    );
+
+  // مسح كل السجل بعد تأكيد من خطوتين، ثم نعيد تحميله (يظهر فيه سطر واحد يوثّق المسح)
+  const clearAll = async () => {
+    setClearing(true);
+    const r = await api("DELETE", "/api/admin/log");
+    setClearing(false);
+    setConfirming(false);
+    if (!r.ok) return setError(r.error);
+    load();
+  };
 
   useEffect(() => {
     api<ActivityLog[]>("GET", "/api/admin/log").then((r) =>
@@ -1729,7 +1823,45 @@ function LogTab() {
 
   return (
     <section className="mt-4">
-      <h2 className="mb-3 text-lg font-semibold">آخر العمليات</h2>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">آخر العمليات</h2>
+        {rows.length > 0 &&
+          (confirming ? (
+            <span className="flex items-center gap-2 text-sm">
+              <span className="text-red-700">حذف كل السجل نهائياً؟</span>
+              <button
+                type="button"
+                onClick={clearAll}
+                disabled={clearing}
+                className="cursor-pointer rounded-lg bg-red-700 px-3 py-1.5 text-xs text-white disabled:opacity-60"
+              >
+                {clearing ? (
+                  <>
+                    <Spinner /> جاري الحذف...
+                  </>
+                ) : (
+                  "نعم، احذف الكل"
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirming(false)}
+                disabled={clearing}
+                className="cursor-pointer rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-60"
+              >
+                إلغاء
+              </button>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirming(true)}
+              className="cursor-pointer rounded-lg border border-red-200 px-3 py-1.5 text-xs text-red-700 transition hover:border-red-700"
+            >
+              حذف كل السجل
+            </button>
+          ))}
+      </div>
       <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
         {rows.map((r) => (
           <li

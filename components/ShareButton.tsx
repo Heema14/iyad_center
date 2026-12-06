@@ -108,7 +108,7 @@ export default function ShareButton({
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="إغلاق"
-                className="grid h-9 w-9 place-items-center rounded-full border border-line text-lg leading-none hover:border-forest"
+                className="grid h-9 w-9 place-items-center rounded-full border border-line text-lg leading-none hover:border-forest cursor-pointer"
               >
                 ×
               </button>
@@ -170,7 +170,7 @@ export default function ShareButton({
                 <button
                   type="button"
                   onClick={nativeShare}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-forest px-4 py-3 text-sm font-semibold text-paper transition hover:bg-ink"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-forest px-4 py-3 text-sm font-semibold text-paper transition hover:bg-ink cursor-pointer"
                 >
                   <ShareIcon className="h-5 w-5" />
                   مشاركة عبر…
@@ -197,7 +197,7 @@ export default function ShareButton({
                 <button
                   type="button"
                   onClick={copy}
-                  className="shrink-0 rounded-xl border border-line bg-white px-4 py-2 text-sm hover:border-forest"
+                  className="shrink-0 rounded-xl border border-line bg-white px-4 py-2 text-sm hover:border-forest cursor-pointer"
                 >
                   نسخ
                 </button>
