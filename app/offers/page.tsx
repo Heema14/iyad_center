@@ -17,18 +17,29 @@ export default async function OffersPage() {
 
   return (
     <>
-      <Header settings={settings} hasOffers={offers.length > 0} hasNew={hasRecent(products)} />
+      <Header
+        settings={settings}
+        hasOffers={offers.length > 0}
+        hasNew={hasRecent(products)}
+      />
       <main className="mx-auto max-w-6xl px-4 py-10 md:py-14">
         <Reveal>
-          <h1 className="text-4xl font-bold text-forest">العروض والخصومات</h1>
-          <p className="mt-3 max-w-prose text-muted">الأسعار المعروضة هنا بعد الخصم، وتنتهي العروض في تاريخها المحدد.</p>
+          <h1 className="text-3xl sm:text-4xl font-bold text-forest">العروض والخصومات</h1>
+          <p className="mt-3 max-w-prose text-muted">
+            الأسعار المعروضة هنا بعد الخصم، وتنتهي العروض في تاريخها المحدد.
+          </p>
         </Reveal>
 
         {offers.length === 0 ? (
           <div className="mt-10 rounded-2xl border border-dashed border-line bg-white px-6 py-14 text-center">
             <p className="font-display text-xl">ما في عروض حالياً</p>
-            <p className="mt-2 text-sm text-muted">تابعنا على فيسبوك وإنستغرام لتصلك العروض الجديدة أول بأول.</p>
-            <Link href="/#products" className="mt-5 inline-flex rounded-full bg-forest px-5 py-2 text-sm text-paper">
+            <p className="mt-2 text-sm text-muted">
+              تابعنا على فيسبوك وإنستغرام لتصلك العروض الجديدة أول بأول.
+            </p>
+            <Link
+              href="/#products"
+              className="mt-5 inline-flex rounded-full bg-forest px-5 py-2 text-sm text-paper"
+            >
               تصفّح الموديلات
             </Link>
           </div>
@@ -39,10 +50,16 @@ export default async function OffersPage() {
               <section key={o.id} className="mt-12" aria-label={o.title}>
                 <Reveal className="mb-5 rounded-2xl bg-forest px-5 py-5 text-paper md:px-7">
                   <div className="flex flex-wrap items-center gap-3">
-                    <span className="num rounded-full bg-gold px-3 py-1 text-sm font-bold text-ink">خصم {o.discount}%</span>
+                    <span className="num rounded-full bg-gold px-3 py-1 text-sm font-bold text-ink">
+                      خصم {o.discount}%
+                    </span>
                     <h2 className="text-2xl font-bold">{o.title}</h2>
                   </div>
-                  {o.description && <p className="mt-2 max-w-prose text-paper/80">{o.description}</p>}
+                  {o.description && (
+                    <p className="mt-2 max-w-prose text-paper/80">
+                      {o.description}
+                    </p>
+                  )}
                   <p className="num mt-2 text-sm text-gold">
                     {endsIn(o.endsAt)} · حتى {gazaDate(o.endsAt)}
                   </p>

@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { computeStats, OFFER_STATUS_LABEL, type OfferStatus } from "@/lib/stats";
 import type { ActivityLog, DB, Product } from "@/lib/types";
+import type { OrderStats } from "@/lib/db";
 import {
   IconBranches,
+  IconChat,
   IconCategories,
   IconOffers,
   IconProducts,
@@ -116,6 +118,7 @@ export default function StatsTab({
 }) {
   const s = useMemo(() => computeStats(db), [db]);
   const [log, setLog] = useState<ActivityLog[] | null>(null);
+  const [orders, setOrders] = useState<OrderStats | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -123,6 +126,17 @@ export default function StatsTab({
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => live && setLog(Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data : []))
       .catch(() => live && setLog([]));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    fetch("/api/admin/orders")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => live && setOrders(j))
+      .catch(() => {});
     return () => {
       live = false;
     };
@@ -148,6 +162,48 @@ export default function StatsTab({
           tone={s.inventory.soldOutSizes + s.inventory.lowSizes > 0 ? "red" : "forest"}
         />
       </div>
+
+      <Panel title="طلبات واتساب" hint="كل ضغطة على «اطلب/اسأل عبر واتساب» من الموقع">
+        {orders && !orders.available ? (
+          <p className="px-4 py-6 text-center text-sm text-red-700">
+            العدّاد غير مفعّل: شغّل ملف supabase/order-requests.sql في Supabase.
+          </p>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3 p-4 md:grid-cols-4">
+              <Kpi icon={IconChat} label="آخر 24 ساعة" value={orders ? nf(orders.day) : "…"} />
+              <Kpi icon={IconChat} label="آخر 7 أيام" value={orders ? nf(orders.week) : "…"} />
+              <Kpi icon={IconChat} label="آخر 30 يوماً" value={orders ? nf(orders.month) : "…"} />
+              <Kpi icon={IconChat} label="الإجمالي" value={orders ? nf(orders.total) : "…"} sub={orders ? `${nf(orders.orders)} طلب، ${nf(orders.inquiries)} استفسار` : undefined} tone="gold" />
+            </div>
+            <div className="grid gap-6 border-t border-line lg:grid-cols-2 lg:gap-0 lg:divide-x lg:divide-x-reverse lg:divide-line">
+              <Table head={["أكثر الموديلات طلباً", "العدد"]} empty={orders ? "لا توجد طلبات بعد." : "جاري التحميل..."}>
+                {(orders?.top ?? []).map((t) => (
+                  <tr key={t.name}>
+                    <td className={td}>{t.name}</td>
+                    <td className={`${td} num font-semibold`}>{t.count}</td>
+                  </tr>
+                ))}
+              </Table>
+              <Table head={["آخر الطلبات", "النوع", "الوقت"]} empty={orders ? "لا توجد طلبات بعد." : "جاري التحميل..."}>
+                {(orders?.recent ?? []).map((r) => (
+                  <tr key={r.id}>
+                    <td className={`${td} max-w-[12rem] truncate`}>{r.name}</td>
+                    <td className={td}>
+                      <span className={`rounded-full px-2.5 py-0.5 text-xs ${r.kind === "order" ? "bg-forest-soft text-forest" : "bg-gold/25 text-ink"}`}>
+                        {r.kind === "order" ? "طلب" : "استفسار"}
+                      </span>
+                    </td>
+                    <td className={`${td} num whitespace-nowrap text-xs text-muted`} dir="ltr">
+                      {new Date(r.createdAt).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Gaza" })}
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            </div>
+          </>
+        )}
+      </Panel>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="المخزون حسب الفرع" hint="القطع المسجّلة في كل فرع">

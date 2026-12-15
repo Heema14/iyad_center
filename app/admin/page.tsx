@@ -11,6 +11,7 @@ import { clearDraft, hasDraft, useFormDraft } from "@/lib/useFormDraft";
 import DraftControls from "@/components/DraftControls";
 import type {
   ActivityLog,
+  Suggestion,
   Branch,
   Category,
   Offer,
@@ -33,6 +34,7 @@ import {
   IconOffers,
   IconProducts,
   IconSettings,
+  IconMail,
   IconSlides,
   IconStats,
 } from "@/components/admin/AdminIcons";
@@ -44,6 +46,7 @@ type Tab =
   | "slides"
   | "branches"
   | "offers"
+  | "suggestions"
   | "settings"
   | "account"
   | "log";
@@ -219,6 +222,7 @@ export default function AdminPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [db, setDb] = useState<DB | null>(null);
   const [tab, setTab] = useState<Tab>("stats");
+  const [unread, setUnread] = useState(0); // اقتراحات جديدة لم تُقرأ بعد (شارة في القائمة)
   const [editing, setEditing] = useState<Editing>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [toast, setToast] = useState("");
@@ -233,6 +237,10 @@ export default function AdminPage() {
     if (r.ok) {
       setDb(r.data);
       setAuthed(true);
+      // شارة الاقتراحات غير المقروءة في القائمة (بصمت: إذا فشل الطلب ما يهمنا هنا)
+      api<Suggestion[]>("GET", "/api/admin/suggestions").then((s) => {
+        if (s.ok) setUnread(s.data.filter((x) => !x.isRead).length);
+      });
     } else {
       setAuthed(false);
     }
@@ -492,6 +500,7 @@ export default function AdminPage() {
     { id: "slides", label: "السلايدر", icon: IconSlides, count: db.slides.length, group: "المتجر" },
     { id: "branches", label: "الفروع", icon: IconBranches, count: db.branches.length, group: "المتجر" },
     { id: "offers", label: "العروض", icon: IconOffers, count: db.offers.length, group: "المتجر" },
+    { id: "suggestions", label: "الاقتراحات", icon: IconMail, count: unread || undefined, group: "التواصل" },
     { id: "settings", label: "إعدادات المحل", icon: IconSettings, group: "النظام" },
     { id: "account", label: "الحساب", icon: IconAccount, group: "النظام" },
     { id: "log", label: "السجل", icon: IconLog, group: "النظام" },
@@ -848,6 +857,7 @@ export default function AdminPage() {
           </section>
         )}
 
+        {tab === "suggestions" && <SuggestionsTab onUnread={setUnread} />}
         {tab === "log" && <LogTab />}
 
         {tab === "account" && (
@@ -1791,6 +1801,132 @@ const LOG_ENTITY = {
 } as const;
 
 // سجل بسيط لآخر 100 عملية: ماذا ومتى. يُحمَّل عند فتح التبويب فقط
+function SuggestionsTab({ onUnread }: { onUnread: (n: number) => void }) {
+  const [rows, setRows] = useState<Suggestion[] | null>(null);
+  const [error, setError] = useState("");
+  const [onlyNew, setOnlyNew] = useState(false);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  // نحدّث القائمة وشارة «غير مقروء» معاً
+  const apply = (list: Suggestion[]) => {
+    setRows(list);
+    onUnread(list.filter((s) => !s.isRead).length);
+  };
+
+  useEffect(() => {
+    api<Suggestion[]>("GET", "/api/admin/suggestions").then((r) => (r.ok ? apply(r.data) : setError(r.error)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const toggleRead = async (s: Suggestion) => {
+    setBusyId(s.id);
+    const r = await api("PATCH", "/api/admin/suggestions", { id: s.id, isRead: !s.isRead });
+    setBusyId(null);
+    if (!r.ok) return setError(r.error);
+    apply((rows ?? []).map((x) => (x.id === s.id ? { ...x, isRead: !s.isRead } : x)));
+  };
+
+  const remove = async (id: string) => {
+    setBusyId(id);
+    const r = await api("DELETE", `/api/admin/suggestions?id=${id}`);
+    setBusyId(null);
+    setConfirmId(null);
+    if (!r.ok) return setError(r.error);
+    apply((rows ?? []).filter((x) => x.id !== id));
+  };
+
+  if (error)
+    return (
+      <p className="mt-4 text-sm text-red-700">
+        {error} (إذا لم تشغّل ملف supabase/suggestions.sql في Supabase بعد، شغّله ثم أعد تحميل الصفحة)
+      </p>
+    );
+  if (!rows) return <p className="mt-4 text-sm text-muted">جاري التحميل...</p>;
+
+  const shown = onlyNew ? rows.filter((s) => !s.isRead) : rows;
+  const newCount = rows.filter((s) => !s.isRead).length;
+
+  return (
+    <section className="mt-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">
+          اقتراحات الزبائن <span className="num text-sm font-normal text-muted">({rows.length}، {newCount} جديد)</span>
+        </h2>
+        <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <input type="checkbox" checked={onlyNew} onChange={(e) => setOnlyNew(e.target.checked)} />
+          غير المقروءة فقط
+        </label>
+      </div>
+
+      {shown.length === 0 ? (
+        <p className="rounded-2xl border border-line bg-white p-6 text-center text-sm text-muted">
+          {rows.length === 0 ? "لا توجد اقتراحات بعد." : "لا توجد رسائل غير مقروءة."}
+        </p>
+      ) : (
+        <ul className="grid gap-3">
+          {shown.map((s) => (
+            <li key={s.id} className={`rounded-2xl border bg-white p-4 ${s.isRead ? "border-line" : "border-gold"}`}>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-2 font-semibold">
+                    {!s.isRead && <span className="h-2 w-2 shrink-0 rounded-full bg-gold" aria-label="جديدة" />}
+                    <span className="truncate">{s.name}</span>
+                  </p>
+                  <a
+                    href={`mailto:${s.email}?subject=${encodeURIComponent("رداً على اقتراحك")}`}
+                    dir="ltr"
+                    className="num text-sm text-forest underline"
+                  >
+                    {s.email}
+                  </a>
+                </div>
+                <time className="num text-xs text-muted" dir="ltr">
+                  {new Date(s.createdAt).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Gaza" })}
+                </time>
+              </div>
+              <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed">{s.message}</p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => toggleRead(s)}
+                  disabled={busyId === s.id}
+                  className="cursor-pointer rounded-lg border border-line px-3 py-1.5 text-xs transition hover:border-forest disabled:opacity-60"
+                >
+                  {s.isRead ? "تعليم كغير مقروءة" : "تعليم كمقروءة"}
+                </button>
+                {confirmId === s.id ? (
+                  <span className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => remove(s.id)}
+                      disabled={busyId === s.id}
+                      className="cursor-pointer rounded-lg bg-red-700 px-3 py-1.5 text-xs text-white disabled:opacity-60"
+                    >
+                      {busyId === s.id ? <Spinner /> : "تأكيد الحذف"}
+                    </button>
+                    <button type="button" onClick={() => setConfirmId(null)} className="cursor-pointer rounded-lg border border-line px-3 py-1.5 text-xs">
+                      إلغاء
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmId(s.id)}
+                    className="cursor-pointer rounded-lg border border-red-200 px-3 py-1.5 text-xs text-red-700 transition hover:border-red-700"
+                  >
+                    حذف
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function LogTab() {
   const [rows, setRows] = useState<ActivityLog[] | null>(null);
   const [error, setError] = useState("");

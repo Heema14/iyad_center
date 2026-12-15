@@ -92,6 +92,8 @@ export type ActivityAction = "create" | "update" | "delete";
 export type ActivityEntity = Collection | "settings";
 export type ActivityLog = { id: string; action: ActivityAction; entity: ActivityEntity; name: string; createdAt: number };
 
+export type Suggestion = { id: string; name: string; email: string; message: string; isRead: boolean; createdAt: number };
+
 export type Settings = {
   storeName: string;
   tagline: string;

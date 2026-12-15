@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import {
   branchesWithStock,
   isLow,
@@ -16,6 +16,8 @@ import Link from "next/link";
 import FavoriteButton from "./FavoriteButton";
 import ShareButton from "./ShareButton";
 import SizeGuide from "./SizeGuide";
+import CustomerFields, { useCustomer } from "./CustomerFields";
+import { trackOrder } from "@/lib/trackOrder";
 import { guideKind } from "@/lib/sizes";
 
 const fmt = (n: number) => `${n.toLocaleString("en-US")} ₪`;
@@ -41,6 +43,7 @@ export default function ProductView({
   const [sel, setSel] = useState<number | null>(initialColor ?? null);
   const [size, setSize] = useState<string | null>(null); // المقاس المختار
   const [branchId, setBranchId] = useState<string | null>(null); // الفرع المختار للطلب
+  const customer = useCustomer(); // الاسم والجوال إلزاميان، والتفاصيل اختيارية
   const color = sel === null ? null : product.colors[sel];
   const src = color?.image || product.image; // لون بدون صورة يبقي الصورة الحالية
 
@@ -63,11 +66,17 @@ export default function ProductView({
     branches.find((b) => b.id === branchId && available(b.id)) ?? null; // تغيير المقاس قد يُسقط الفرع المختار
 
   const guide = guideKind(product.sizes); // null = لا دليل لهذا الموديل (مقاسات غير معروفة)
-  const msg = encodeURIComponent(
-    allOut
-      ? `مرحباً، بدي أسأل عن موعد توفر: ${product.name}${color ? ` - اللون: ${color.name}` : ""}`
-      : `مرحباً، بدي أطلب: ${product.name}${color ? ` - اللون: ${color.name}` : ""}${size ? ` - المقاس: ${size}` : ""}${branch ? ` - الفرع: ${branch.name}` : ""} (${fmt(product.price)})`,
-  );
+  const lines = allOut
+    ? [`مرحباً، بدي أسأل عن موعد توفر: ${product.name}${color ? ` - اللون: ${color.name}` : ""}`]
+    : [
+        `مرحباً، بدي أطلب: ${product.name}${color ? ` - اللون: ${color.name}` : ""}${size ? ` - المقاس: ${size}` : ""}${branch ? ` - الفرع: ${branch.name}` : ""} (${fmt(product.price)})`,
+      ];
+  const msg = encodeURIComponent([...lines, ...customer.lines].join("\n"));
+
+  // قبل فتح واتساب: نتأكد من الاسم والجوال، ثم نسجّل الطلب للعدّ
+  const onWhatsApp = (e: MouseEvent) => {
+    if (customer.check(e)) trackOrder(product.id, allOut ? "inquiry" : "order", "page");
+  };
 
   return (
     <div className="grid gap-8 lg:grid-cols-2 lg:gap-14">
@@ -281,9 +290,12 @@ export default function ProductView({
           </fieldset>
         )}
 
-        <div className="mt-8 flex flex-wrap gap-3">
+        {whatsapp && <CustomerFields c={customer} className="mt-8" />}
+
+        <div className="mt-4 flex flex-wrap gap-3">
           {whatsapp && (
             <a
+              onClick={onWhatsApp}
               href={`https://wa.me/${whatsapp}?text=${msg}`}
               target="_blank"
               rel="noopener noreferrer"

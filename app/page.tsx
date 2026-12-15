@@ -140,7 +140,7 @@ export default async function Home() {
         </section>
 
         <section id="contact" className="mx-auto max-w-6xl px-4 py-16">
-          <Reveal className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-white p-6 md:p-8">
+          <Reveal className="flex flex-wrap flex-col sm:flex-row text-center sm:text-start items-center justify-between gap-4 rounded-2xl border border-line bg-white p-6 md:p-8">
             <div>
               <h2 className="text-2xl font-bold text-forest">
                 عندك سؤال عن مقاس أو موديل؟

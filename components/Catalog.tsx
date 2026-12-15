@@ -257,7 +257,7 @@ export default function Catalog({
           <button
             type="button"
             onClick={reset}
-            className="ms-3 text-forest underline underline-offset-4"
+            className="ms-3 text-forest underline underline-offset-4 cursor-pointer duration-100 hover:font-semibold"
           >
             مسح الفلاتر
           </button>

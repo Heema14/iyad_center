@@ -14,6 +14,7 @@ import type {
   ProductColor,
   Settings,
   Slide,
+  Suggestion,
 } from "./types";
 import type { OfferInput, ProductInput } from "./validate";
 import { gql, isConfigured, removeImages } from "./supabase";
@@ -411,6 +412,117 @@ export async function listLog(): Promise<ActivityLog[]> {
     ...node,
     createdAt: Date.parse(node.createdAt) || 0,
   }));
+}
+
+// ---------- اقتراحات الزبائن ----------
+
+export async function addSuggestion(s: { name: string; email: string; message: string }) {
+  await gql(
+    `mutation($o: SuggestionInsertInput!) {
+      insertIntoSuggestionCollection(objects: [$o]) { affectedCount }
+    }`,
+    { o: s },
+    true,
+  );
+}
+
+export async function listSuggestions(): Promise<Suggestion[]> {
+  const d = await gql<{ suggestionCollection: Page<Omit<Suggestion, "createdAt"> & { createdAt: string }> }>(
+    `query {
+      suggestionCollection(first: 500, orderBy: [{ createdAt: DescNullsLast }]) {
+        edges { node { id name email message isRead createdAt } }
+      }
+    }`,
+    {},
+    true,
+  );
+  return d.suggestionCollection.edges.map(({ node }) => ({ ...node, createdAt: Date.parse(node.createdAt) || 0 }));
+}
+
+export async function setSuggestionRead(id: string, isRead: boolean) {
+  await gql(
+    `mutation($id: UUID!, $v: Boolean!) {
+      updateSuggestionCollection(set: { isRead: $v }, filter: { id: { eq: $id } }, atMost: 1) { affectedCount }
+    }`,
+    { id, v: isRead },
+    true,
+  );
+}
+
+export async function deleteSuggestion(id: string) {
+  await gql(
+    `mutation($id: UUID!) {
+      deleteFromSuggestionCollection(filter: { id: { eq: $id } }, atMost: 1) { affectedCount }
+    }`,
+    { id },
+    true,
+  );
+}
+
+// ---------- عدّاد طلبات واتساب ----------
+
+export type OrderStats = {
+  total: number;
+  day: number; // آخر 24 ساعة
+  week: number; // آخر 7 أيام
+  month: number; // آخر 30 يوماً
+  orders: number; // طلبات (مقابل استفسارات)
+  inquiries: number;
+  top: { name: string; count: number }[]; // أكثر الموديلات طلباً
+  recent: { id: string; name: string; kind: "order" | "inquiry"; source: "page" | "card"; createdAt: number }[];
+  available: boolean; // false = الجدول غير موجود بعد (لم يُشغَّل SQL)
+};
+
+export async function logOrderRequest(r: {
+  productId: string | null;
+  productName: string;
+  kind: "order" | "inquiry";
+  source: "page" | "card";
+}) {
+  await gql(
+    `mutation($o: OrderRequestInsertInput!) {
+      insertIntoOrderRequestCollection(objects: [$o]) { affectedCount }
+    }`,
+    { o: { productId: r.productId, productName: r.productName.slice(0, 120), kind: r.kind, source: r.source } },
+    true,
+  );
+}
+
+// آخر 5000 ضغطة تكفي للأرقام والترتيب؛ نجمعها هنا بدل استعلامات متعددة
+export async function orderStats(): Promise<OrderStats> {
+  const empty: OrderStats = { total: 0, day: 0, week: 0, month: 0, orders: 0, inquiries: 0, top: [], recent: [], available: true };
+  try {
+    type N = { id: string; productName: string; kind: "order" | "inquiry"; source: "page" | "card"; createdAt: string };
+    const d = await gql<{ orderRequestCollection: Page<N> }>(
+      `query {
+        orderRequestCollection(first: 5000, orderBy: [{ createdAt: DescNullsLast }]) {
+          edges { node { id productName kind source createdAt } }
+        }
+      }`,
+      {},
+      true,
+    );
+    const rows = d.orderRequestCollection.edges.map(({ node }) => ({ ...node, createdAt: Date.parse(node.createdAt) || 0 }));
+    const now = Date.now();
+    const H = 3_600_000;
+    const counts = new Map<string, number>();
+    const out = { ...empty, total: rows.length };
+    for (const r of rows) {
+      const age = now - r.createdAt;
+      if (age <= 24 * H) out.day++;
+      if (age <= 7 * 24 * H) out.week++;
+      if (age <= 30 * 24 * H) out.month++;
+      if (r.kind === "order") out.orders++;
+      else out.inquiries++;
+      counts.set(r.productName || "—", (counts.get(r.productName || "—") ?? 0) + 1);
+    }
+    out.top = [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 10);
+    out.recent = rows.slice(0, 10).map((r) => ({ id: r.id, name: r.productName, kind: r.kind, source: r.source, createdAt: r.createdAt }));
+    return out;
+  } catch (e) {
+    console.warn("order stats failed", e);
+    return { ...empty, available: false };
+  }
 }
 
 // يمسح كل السجل. pg_graphql يشترط فلتراً وحدّاً أقصى، فنستعمل "id ليس فارغاً" (= كل الصفوف)

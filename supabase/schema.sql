@@ -313,3 +313,27 @@ values (
   '', false
 )
 on conflict (id) do nothing;
+
+-- عدّاد طلبات/استفسارات واتساب (انظر supabase/order-requests.sql)
+create table if not exists order_request (
+  id           uuid primary key default gen_random_uuid(),
+  product_id   uuid,
+  product_name text not null default '',
+  kind         text not null check (kind in ('order', 'inquiry')),
+  source       text not null check (source in ('page', 'card')),
+  created_at   timestamptz not null default now()
+);
+create index if not exists order_request_created_idx on order_request (created_at desc);
+alter table order_request enable row level security;
+
+-- اقتراحات الزبائن من «من نحن» (انظر supabase/suggestions.sql)
+create table if not exists suggestion (
+  id         uuid primary key default gen_random_uuid(),
+  name       text not null,
+  email      text not null,
+  message    text not null,
+  is_read    boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists suggestion_created_idx on suggestion (created_at desc);
+alter table suggestion enable row level security;

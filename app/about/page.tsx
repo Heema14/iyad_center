@@ -5,6 +5,7 @@ import { hasRecent } from "@/lib/recent";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import Reveal from "@/components/Reveal";
+import SuggestionForm from "@/components/SuggestionForm";
 import { ClockIcon, PinIcon } from "@/components/Icons";
 
 export const revalidate = 60;
@@ -97,6 +98,16 @@ export default async function AboutPage() {
             >
               تواصل معنا
             </Link>
+          </Reveal>
+        </section>
+
+        <section className="border-t border-line bg-white">
+          <Reveal className="mx-auto max-w-3xl px-4 py-14">
+            <h2 className="text-3xl font-bold text-forest">اقتراحاتكم تهمّنا</h2>
+            <p className="mt-3 mb-6 text-sm leading-relaxed text-muted">
+              عندك اقتراح أو فكرة أو إضافة تتمنى تشوفها في الموقع؟ اكتبها لنا وبنقرأها.
+            </p>
+            <SuggestionForm />
           </Reveal>
         </section>
       </main>

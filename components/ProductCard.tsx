@@ -9,6 +9,7 @@ import Placeholder from "./Placeholder";
 import { WhatsAppIcon } from "./Icons";
 import FavoriteButton from "./FavoriteButton";
 import FadeImg from "./FadeImg";
+import QuickOrder from "./QuickOrder";
 
 const fmt = (n: number) => `${n.toLocaleString("en-US")} ₪`;
 
@@ -48,9 +49,8 @@ export default function ProductCard({
       : missing.length > 1
         ? `في ${where.length} من ${branches.length} فروع`
         : "";
-  const msg = encodeURIComponent(
-    `مرحباً، بدي أستفسر عن: ${p.name} (${fmt(p.price)})`,
-  );
+  const [ask, setAsk] = useState(false); // نافذة بيانات الزبون قبل واتساب
+  const askText = `مرحباً، بدي أستفسر عن: ${p.name}${color ? ` - اللون: ${color.name}` : ""} (${fmt(p.price)})`;
   return (
     <motion.li
       key={p.id}
@@ -156,15 +156,24 @@ export default function ProductCard({
         </div>
         {note && <p className="text-xs text-forest">{note}</p>}
         {whatsapp && (
-          <a
-            href={`https://wa.me/${whatsapp}?text=${msg}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-auto inline-flex items-center justify-center gap-2 rounded-xl bg-forest-soft px-3 py-2 text-sm font-medium text-forest transition hover:bg-forest hover:text-paper"
-          >
-            <WhatsAppIcon className="h-4 w-4" />
-            اسأل عبر واتساب
-          </a>
+          <>
+            <button
+              type="button"
+              onClick={() => setAsk(true)}
+              className="mt-auto inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-forest-soft px-3 py-2 text-sm font-medium text-forest transition hover:bg-forest hover:text-paper"
+            >
+              <WhatsAppIcon className="h-4 w-4" />
+              اسأل عبر واتساب
+            </button>
+            <QuickOrder
+              open={ask}
+              onClose={() => setAsk(false)}
+              productId={p.id}
+              productName={p.name}
+              text={askText}
+              whatsapp={whatsapp}
+            />
+          </>
         )}
       </div>
     </motion.li>

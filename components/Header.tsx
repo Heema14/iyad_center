@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import {
+  ArrowIcon,
   CloseIcon,
   FacebookIcon,
   HeartIcon,
@@ -132,7 +133,7 @@ export default function Header({
             </div>
             <button
               type="button"
-              className="grid h-10 w-10 place-items-center rounded-full hover:bg-forest-soft cursor-pointer md:hidden"
+              className="grid h-10 w-10 place-items-center rounded-full hover:bg-forest-soft cursor-pointer lg:hidden"
               aria-label={open ? "إغلاق القائمة" : "فتح القائمة"}
               aria-expanded={open}
               onClick={() => setOpen((v) => !v)}
@@ -143,7 +144,7 @@ export default function Header({
         </div>
 
         {open && (
-          <div className="border-t border-line bg-paper md:hidden">
+          <div className="border-t border-line bg-paper lg:hidden">
             <nav
               className="mx-auto flex max-w-6xl flex-col px-4 py-2"
               aria-label="القائمة"
@@ -153,9 +154,12 @@ export default function Header({
                   key={l.href}
                   href={l.href}
                   onClick={() => setOpen(false)}
-                  className="border-b border-line py-3 text-base last:border-0 duration-100 hover:bg-gold hover:text-paper"
+                  className="group border-b border-line py-3 text-base last:border-0 duration-100 rounded-md hover:bg-gold hover:text-paper"
                 >
-                  <span className="mr-2">{l.label}</span>
+                  <div className="mr-2 group-hover:mr-6 flex items-center gap-1">
+                    <ArrowIcon className="w-4 hidden group-hover:inline" />
+                    <span>{l.label}</span>
+                  </div>
                 </Link>
               ))}
               <div className="flex gap-2 py-3">
